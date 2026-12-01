@@ -54,7 +54,18 @@ History: a v6.7.0 dogfood incident in which a verify hook nested with `autopilot
 
 **IMPORTANT**: every tracked file (anything not matched by `.gitignore`) AND every Git / GitHub artifact (commit messages, branch names, tag names and annotations, PR titles and bodies, PR review comments, Issue titles and bodies, Issue comments, Discussions posts, GitHub Release notes) MUST be written in English. Translate before writing if the conversation is in another language.
 
-Non-English content is allowed only in gitignored paths: `.simple-workflow/`, `.docs/`, `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/worktrees/`, `.env*`.
+Non-English content is allowed only in gitignored paths: `.simple-workflow/`, `.docs/`, `CLAUDE.local.md`, `.claude/settings.local.json`, `.claude/skills/`, `.claude/worktrees/`, `.env*`.
+
+## Local development materials
+
+Personal materials a contributor keeps for developing this plugin exist on that contributor's machine only: skills under the gitignored `.claude/skills/`, `CLAUDE.local.md`, `.claude/settings.local.json`, and anything under `~/.claude/`. During development they may be used freely, including automatically by the model.
+
+**IMPORTANT**: no tracked file may refer to these materials or depend on them. The rule covers the shipped plugin content (`skills/`, `agents/`, `hooks/`, `.claude-plugin/`) and every other tracked file (`tools/`, `tests/`, `docs/`, CI workflows):
+
+- Do not name a local skill, agent, command or setting, do not quote or link its content, and do not write a step, test or script that works only when it is present. A user's install, another clone and CI never have these files.
+- Whatever a local material contributes must be written into the tracked file itself, so that the tracked file is complete without it.
+
+Naming such a path as a place is not a reference to anyone's materials, and generic runtime discovery stays as it is: the `Available user skills` probe in the skill bodies lists whatever the directory the plugin runs in holds under `.claude/skills/` and `~/.claude/skills/`, and names none of it. One consequence for development: when the plugin runs inside this repository, the local skills appear in that probe.
 
 ## Product/Language/Domain Agnosticism
 

@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.9.1] — 2026-12-01
+
+**TL;DR.** Contributor documentation only. `CLAUDE.md` now says that personal development materials (skills under `.claude/skills/`, local settings) may be used while developing the plugin but that no tracked file may refer to them or depend on them, and `.claude/skills/` is gitignored. The plugin's skills, agents and hooks are unchanged.
+
+### Added
+
+- `CLAUDE.md` `## Local development materials`: personal materials a contributor keeps for developing the plugin (skills under `.claude/skills/`, `CLAUDE.local.md`, `.claude/settings.local.json`, anything under `~/.claude/`) may be used during development, including automatically by the model. No tracked file (shipped plugin content, tools, tests, docs, CI) may name one, quote it, or depend on its presence. The `Available user skills` probe, which lists whatever the directory the plugin runs in holds and names none of it, is not such a reference and is unchanged.
+
+### Changed
+
+- `.gitignore` ignores `.claude/skills/`, and the `CLAUDE.md` `## Language` list of gitignored paths where non-English content is allowed names it.
+
+### Verification
+
+- `tests/test-skill-contracts.sh` 931 / 931, `tests/test-path-consistency.sh` 145 / 145.
+- No file under `skills/`, `agents/`, `hooks/` or `tools/` changed.
+
 ## [11.9.0] — 2026-11-25
 
 **TL;DR.** Three changes to the generated standalone `create-ticket` skill (`tools/build-standalone-skill.sh`): a ticket delivered to a remote content field keeps its whole text (whole middle sections could be lost), every shell step has a form for Windows PowerShell 5.1 and PowerShell 7, and `--name <skill-name>` builds the skill under any valid skill name. `--force` now replaces only a skill the generator wrote. The plugin's own skills, agents and hooks are unchanged.
