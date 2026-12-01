@@ -2308,6 +2308,44 @@ grep -qF -- 'the `Resolved:` line is mandatory output and Phase 1 must not start
 # shellcheck disable=SC2016  # literal backticks
 grep -qF -- 'the only line this skill adds to `.gitignore` for them is the `**/.local/*` line' "$DEST_MD" || MISSING="$MISSING destinations.md:'**/.local/*' tickets sentence"
 check "keep_scratch=, the scratch removal commands and its WARNING, the Scratch: removed / (kept: ...) forms, the **/.local/* line and the One destination rule are stated at every site" "$MISSING"
+# interview=off: Phase 2 asks nothing and records assumed answers. The token,
+# its error, the procedure, the decomposer and planner hand-off and the summary
+# lines must reach every site, and the older "skip Phase 2 and proceed" wording
+# (which recorded nothing) must be gone.
+MISSING=""
+IV_SPAWN="$SKILL_DIR/references/agent-spawn-prompts.md"
+IV_DECOMP="$SKILL_DIR/references/spec-decomposer-input.md"
+# shellcheck disable=SC2016  # literal backticks
+for needle in '- `interview=ask|off`:' 'ERROR: interview= must be ask or off' 'interview=off confirm=yes' 'resolves to `interview=off`, never to `confirm=`' '`body_format=...`, `interview=off`)'; do
+  grep -qF -- "$needle" <<<"$ARGS_SECTION" || MISSING="$MISSING SKILL.md-Argument-Parsing:'$needle'"
+done
+# shellcheck disable=SC2016  # literal backticks
+grep -qF -- '| Unknown `interview=` value | `ERROR: interview= must be ask or off` |' "$SKILL_MD" || MISSING="$MISSING SKILL.md-Error-Handling:interview row"
+printf '%s\n' "$FM" | grep -E '^argument-hint:' | grep -qF -- '[interview=ask|off]' || MISSING="$MISSING argument-hint:'[interview=ask|off]'"
+printf '%s\n' "$ARGS_SECTION" | grep -F 'print `Usage: /create-ticket' | grep -qF -- '[interview=ask|off]' || MISSING="$MISSING Usage:'[interview=ask|off]'"
+# shellcheck disable=SC2016  # literal backticks
+for needle in '**Assumed answers**: with `interview=off`' '`#### Assumed answers`'; do
+  grep -qF -- "$needle" "$SKILL_MD" || MISSING="$MISSING SKILL.md:'$needle'"
+done
+# shellcheck disable=SC2016  # literal backticks and angle brackets
+for needle in '#### Assumed answers' '**`interview=off` (every mode)**' 'no ask-user call and no plain-text question that ends the turn' '`<what was assumed> (alternatives: <the other plausible answers>; reason: <why this one>)`' 'each bullet prefixed `Assumed: `' 'to the end of the ticket'"'"'s `### Implementation Notes` as the line `Assumptions:` followed by one `- <line>` bullet per assumption' '`Phase 2 skipped (interview=off)`' '`Phase 2 skipped (non-interactive mode)`' '`Assumptions: <n>`' 'choose the one with the narrower scope' '`Phase 2 ended early (non-interactive mode)`' 'goes to every ticket, so that each assumption appears in at least one ticket' 'with the instruction to keep the draft'"'"'s `Assumptions:` list verbatim'; do
+  grep -qF -- "$needle" "$IV_SPAWN" || MISSING="$MISSING agent-spawn-prompts.md:'$needle'"
+done
+grep -qF -- 'one bullet each prefixed `Assumed: `' "$IV_DECOMP" || MISSING="$MISSING spec-decomposer-input.md:'Assumed: '"
+grep -qF -- 'so that a re-run, which skips Phase 2, keeps them' "$SKILL_MD" || MISSING="$MISSING SKILL.md:overflow keeps assumed answers"
+grep -qF -- 'a bullet prefixed `Assumed: ` is the orchestrator' "$SKILL_DIR/references/agents/decomposer.md" || MISSING="$MISSING agents/decomposer.md:'Assumed: '"
+# shellcheck disable=SC2016  # literal backticks
+grep -qF -- 'a success block carries two more lines right before its `Scratch:` line' "$WP_MD" || MISSING="$MISSING write-path-templates.md:Phase 2 summary lines"
+for needle in '[interview=ask|off]' '- `interview=ask|off`:' 'interview=off confirm=yes'; do
+  grep -qF -- "$needle" "$SKILL_DIR/README.md" || MISSING="$MISSING README.md:'$needle'"
+done
+for f in "$SKILL_DIR/references/brief-template.md" "$SKILL_DIR/references/findings-schema.md"; do
+  grep -qF -- 'or assumed answers with `interview=off`' "$f" || MISSING="$MISSING ${f#"$SKILL_DIR"/}:'interview=off'"
+done
+for gone in 'skip Phase 2 and proceed' 'with researcher findings only' 'Phase 2 has no separate skip licence:'; do
+  if grep -rqF -- "$gone" "$SKILL_DIR"; then MISSING="$MISSING still-present:'$gone'"; fi
+done
+check "interview=off: the token, its error, the assumed-answer procedure, the decomposer and planner hand-off and the summary lines are stated at every site, and the old skip wording is gone" "$MISSING"
 # A live run delivered remotely AND saved a local copy: the One destination
 # rule forbids a local copy for a destination other than local:, in the first
 # paragraph of SKILL.md Delivery and in the first rule of destinations.md.

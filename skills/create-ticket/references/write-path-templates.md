@@ -137,6 +137,8 @@ On validation failure, print `ERROR: split-plan validation failed — <reason>` 
 
 After writing, print a summary.
 
+When Phase 2 used assumed answers, end the summary with its two lines (`Phase 2 skipped (interview=off)`, `Phase 2 ended early (non-interactive mode)` or `Phase 2 skipped (non-interactive mode)`, then `Assumptions: <n>`) (`references/agent-spawn-prompts.md` Phase 2, `#### Assumed answers`, step 6); the assumptions themselves are in each ticket's `### Implementation Notes`.
+
 **Non-split (N = 1)**:
 - Ticket file path (e.g. `Ticket file path: .simple-workflow/backlog/product_backlog/{parent-slug}/{NNN}-{slug}/ticket.md`)
 - Category, Size

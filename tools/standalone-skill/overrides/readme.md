@@ -31,8 +31,8 @@ The skill runs on Windows with either shell. When the host's shell tool is Power
   [source=<spec> ...]
   [destination=local:<dir> | mcp:<server>[/<tool>] | api:<url> | browser:<url> | cli:<command>]
   [parent=<id>]
-  [confirm=yes|no] [depth=<tier>] [rounds=<N>] [max_tickets=<N>] [keep_scratch=yes|no]
-  [render=auto|off|excel|soffice]
+  [confirm=yes|no] [interview=ask|off] [depth=<tier>] [rounds=<N>] [max_tickets=<N>]
+  [keep_scratch=yes|no] [render=auto|off|excel|soffice]
   [constraint_<key>=off]
 ```
 
@@ -40,7 +40,7 @@ Three input modes, exactly one at a time:
 
 | Mode | Input | What happens |
 |---|---|---|
-| Bare description | free text after `/create-ticket` | a researcher role investigates the repository, a capped interview fills the gaps (one question per round, up to 3 when independent; at most 30 rounds and 30 questions), then the tickets are drafted and graded |
+| Bare description | free text after `/create-ticket` | a researcher role investigates the repository, a capped interview fills the gaps (one question per round, up to 3 when independent; at most 30 rounds and 30 questions; with `interview=off`, assumed answers instead), then the tickets are drafted and graded |
 | `brief=<path>` | a Markdown brief ([references/brief-template.md](references/brief-template.md)) | the brief's Vision, Business Context, Technical Requirements, Scope and Constraints drive the split; `interview_complete: true` in its frontmatter skips the interview |
 | `findings=<path>` | an investigation record ([references/findings-schema.md](references/findings-schema.md)) | its `## Required Work Units` become the tickets one-to-one, after the decomposer's merge rule (a unit too thin for a ticket of its own joins a neighbour) and the `max_tickets=` cap (the units beyond it go to `overflow-findings.md`); no investigation is repeated |
 
@@ -92,6 +92,7 @@ Every destination receives the whole ticket, copied from the last graded draft a
 
 ### Other options
 
+- `interview=ask|off`: `off` asks you no question while the tickets are drafted. The skill answers each open point itself with the most likely answer, writes every such answer into the ticket's Implementation Notes under `Assumptions:` (what was assumed, the alternatives, and why), and the Final summary counts them. It does not answer the confirmation before a remote create or the question about a ticket still failing its quality gates after its last round; `confirm=yes` does, so `interview=off confirm=yes` asks as little as possible: what remains is a statement in your request that fits two things or none, a missing sign-in, or a missing required `mcp_<name>=` parameter, which are asked about on a host that can ask and stop the run where nobody can answer. Saying in prose that you do not want to be asked works the same as `interview=off`. On a host with no ask-user tool the interview is answered this way without the token.
 - `depth=standard|thorough|exhaustive`: raises the evidence depth the rubric demands (never lowers it; the default follows each ticket's size).
 - `rounds=<N>`: evaluation rounds per ticket, 1 to 5 (default 3: the first grading and up to two revisions; `rounds=1` never revises).
 - `max_tickets=<N>`: the most tickets one run creates, 1 to 30 (default 20). Work units beyond it are written to `overflow-findings.md` in the run's scratch directory as a findings document, and a `WARNING:` names the `findings=` re-run that creates them.
@@ -101,7 +102,7 @@ Every destination receives the whole ticket, copied from the last graded draft a
 
 ### Prose instead of tokens
 
-The tokens are the canonical form; a statement in prose that names material to read or a place to deliver is translated to them first, and the skill prints `Resolved: <tokens>` before it runs. An explicit token wins over prose, prose never sets `confirm=`, `depth=`, `render=`, `rounds=`, `max_tickets=`, `keep_scratch=` or `constraint_<key>=off`, and a statement that fits two things or none is asked about (or stops the run when nobody can answer). A URL in prose is reached through an MCP server, a command-line client, the HTTP API, the browser or a plain `GET`, with every derived value printed on `Resolved:` and `Derived:` lines first and every failed attempt on a `Tried:` line (**In prose** above).
+The tokens are the canonical form; a statement in prose that names material to read or a place to deliver is translated to them first, and the skill prints `Resolved: <tokens>` before it runs. An explicit token wins over prose, prose never sets `confirm=`, `depth=`, `render=`, `rounds=`, `max_tickets=`, `keep_scratch=` or `constraint_<key>=off` (a request not to be asked questions sets `interview=off`), and a statement that fits two things or none is asked about (or stops the run when nobody can answer). A URL in prose is reached through an MCP server, a command-line client, the HTTP API, the browser or a plain `GET`, with every derived value printed on `Resolved:` and `Derived:` lines first and every failed attempt on a `Tried:` line (**In prose** above).
 
 ## What you get
 

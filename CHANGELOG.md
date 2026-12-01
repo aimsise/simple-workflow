@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.10.0] — 2026-12-02
+
+**TL;DR.** `/create-ticket` takes `interview=ask|off`. With `interview=off` it asks no interview question: it answers each open point itself with the most likely answer and records every such answer under `Assumptions:` in the ticket's `### Implementation Notes`, with the alternatives and the reason. The same procedure now serves the non-interactive fallback, which used to skip the interview and record nothing. The default, `interview=ask`, keeps the interview exactly as before. The generated standalone skill carries the same option.
+
+### Added
+
+- `/create-ticket interview=ask|off` (default `ask`), accepted with a bare description, `brief=` and `findings=`. With `off`, Phase 2 asks nothing. The orchestrator classifies the open points as the args-aware shrinkage rule does and picks the most likely answer for each; on a tie it picks the narrower scope. The answers reach the decomposer as `Assumed: ` bullets under `## Socratic Answers` and every planner spawn, initial and retry. The planner lists them in the ticket as `Assumptions:` followed by one `<what was assumed> (alternatives: ...; reason: ...)` bullet each. An assumption that bears on no single ticket goes to every ticket. The summary prints `Phase 2 skipped (interview=off)` and `Assumptions: <n>`. A brief with `interview_complete: true` still skips Phase 2 and assumes nothing. An unknown value stops with `ERROR: invalid interview=<value>. Use interview=ask or interview=off`. Only the interview's questions are removed; the question about a ticket still failing after its last evaluation round and every `ERROR:` stop are unchanged.
+- Generated standalone skill (`tools/build-standalone-skill.sh`):
+  - The same `interview=ask|off` option, with the error `ERROR: interview= must be ask or off`.
+  - A request in prose not to be asked sets `interview=off`. It never sets `confirm=`, so `interview=off confirm=yes` is the combination that asks least.
+  - The Final summary lines come right before `Scratch:`.
+  - The overflow findings document carries the run's answers and assumed answers, so a `findings=` re-run keeps them.
+
+### Changed
+
+- The non-interactive fallback of Phase 2 (`AskUserQuestion` unavailable, denied or erroring, which includes the autopilot ask guard) now runs the assumed-answer procedure instead of continuing with the researcher's findings alone. The tickets gain an `Assumptions:` list, and the summary line `Phase 2 skipped (non-interactive mode)` is followed by `Assumptions: <n>`. When some rounds were answered before the fallback fired, the line reads `Phase 2 ended early (non-interactive mode)`.
+
+### Verification
+
+- `tests/test-skill-contracts.sh` 934 / 934 (new category CT-IV: the option, its error, the procedure and its hand-off to the decomposer and the planner).
+- `tests/test-path-consistency.sh` 145 / 145.
+- `tests/test-standalone-skill-build.sh` 221 / 221 under bash 5 and under bash 3.2. One new check covers the option, its error, the procedure, the hand-off, the summary lines and the overflow carry-over at every site of the generated tree, and verifies that the old skip wording is gone; it fails on a tree built from v11.9.1.
+- `tests/run-all.sh` passes.
+
 ## [11.9.1] — 2026-12-01
 
 **TL;DR.** Contributor documentation only. `CLAUDE.md` now says that personal development materials (skills under `.claude/skills/`, local settings) may be used while developing the plugin but that no tracked file may refer to them or depend on them, and `.claude/skills/` is gitignored. The plugin's skills, agents and hooks are unchanged.

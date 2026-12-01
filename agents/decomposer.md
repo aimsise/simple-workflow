@@ -24,7 +24,7 @@ A findings document (markdown) whose body contains:
 - `## Required Work Units` with `### N. <Title>` entries — **authoritative**: partition follows these headings one-to-one (after applying merge / overflow rules below).
 - `## Dependencies` (optional explicit inter-unit dependencies)
 
-Plus optional Socratic Refinement answers from the user (additional scope clarifications).
+Plus optional Socratic Refinement answers from the user (additional scope clarifications); a bullet prefixed `Assumed: ` is an assumed answer, as described under `## Socratic Answers` below.
 
 `parent_slug` is derived from the findings frontmatter (`slug_hint` if present, else kebab-cased `title`).
 
@@ -33,7 +33,7 @@ Plus optional Socratic Refinement answers from the user (additional scope clarif
 An inline-synthesized context block whose body contains:
 - `## Context` (caller-supplied — bare-description text verbatim, or the brief's `## Vision`, `## Business Context`, `## Technical Requirements`, `## Scope` (In / Out of Scope, Edge Cases) and `## Constraints` sections, verbatim)
 - `## Investigation Summary` (researcher's `investigation.md` content)
-- `## Socratic Answers` (optional Phase 2 user responses)
+- `## Socratic Answers` (optional Phase 2 user responses; a bullet prefixed `Assumed: ` is the orchestrator's best guess in place of an answer, not the user's words, and grounds a work unit no more firmly than the evidence it cites)
 
 The caller supplies `parent_slug` directly in the spawn prompt header (`Parent slug: <kebab-case>`). There is no frontmatter to parse. The `## Required Work Units` section is **NOT** pre-enumerated — you derive Work Units yourself, grounded in `## Investigation Summary` and `## Context` (see Hard constraints below).
 

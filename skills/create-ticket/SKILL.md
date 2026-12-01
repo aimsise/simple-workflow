@@ -23,7 +23,7 @@ allowed-tools:
   - "Bash(mkdir:*)"
   - "Bash(date:*)"
   - "Bash(ls:*)"
-argument-hint: "<ticket description> | brief=<path> | findings=<path>"
+argument-hint: "<ticket description> | brief=<path> | findings=<path> [interview=ask|off]"
 ---
 
 # /create-ticket
@@ -59,9 +59,11 @@ Writes the **whole** `phase-state.yaml` template at creation, transitions `phase
 
 Parse `$ARGUMENTS` into one mode: `findings=<path>` (scan `findings=`); `brief=<path>` (scan `brief=`); else bare-description free-text.
 
+**`interview=<value>` (every mode)**: extract `interview=<value>` if present and remove it from `$ARGUMENTS` before anything else reads them (the parent slug, the decomposer `## Context` and the Phase 2 shrinkage scan never see it), using the same case-insensitive `key=value` convention as `/brief`'s `chain=` (token matched case-insensitively; whitespace trimmed and the value lowercased). Accepted: `ask` (default) and `off`. `off` asks no Phase 2 question and records an assumed answer for each open point instead (Phase 2). Any other value → print `ERROR: invalid interview=<value>. Use interview=ask or interview=off` and stop before reading any input.
+
 **Mutual exclusion**: BOTH `brief=` AND `findings=` → print `ERROR: brief= and findings= are mutually exclusive. Pass exactly one.` and exit non-zero. Do NOT read either file. Do NOT touch `.ticket-counter`. Do NOT create directories. (Literal `mutually exclusive` is load-bearing.)
 
-**Empty arguments**: print `Usage: /create-ticket <ticket description> | brief=<path> | findings=<path>` and stop.
+**Empty arguments**: when nothing but an `interview=` token remains, print `Usage: /create-ticket <ticket description> | brief=<path> | findings=<path> [interview=ask|off]` and stop.
 
 ## Mode dispatch
 
@@ -88,15 +90,17 @@ Per-mode deltas:
 | 7 Planner+Eval | F-7/F-8 per-ticket | B-6/B-7 per-ticket | D-5/D-6 per-ticket |
 | 8 Dispatch | F-9 → CWP | B-8 → CWP | D-7 → CWP |
 
+In row 4, every run of the capped interview becomes assumed answers when `interview=off` is passed or the non-interactive fallback fires (Phase 2).
+
 ### Step D-4: Synthesize `scope_context` and invoke `decomposer` (Bare Description Mode)
 
-`MUST invoke the simple-workflow:decomposer via the Agent tool` with an inline `scope_context` spawn prompt per [references/spec-decomposer-input.md](references/spec-decomposer-input.md) Form B. Body: `Input form: scope_context`; `Parent slug: {parent-slug}` (kebab-case of description); `## Context` = description verbatim; `## Investigation Summary` = Phase 1 transient `investigation.md`; `## Socratic Answers` (if any) = one bullet per answer.
+`MUST invoke the simple-workflow:decomposer via the Agent tool` with an inline `scope_context` spawn prompt per [references/spec-decomposer-input.md](references/spec-decomposer-input.md) Form B. Body: `Input form: scope_context`; `Parent slug: {parent-slug}` (kebab-case of description); `## Context` = description verbatim; `## Investigation Summary` = Phase 1 transient `investigation.md`; `## Socratic Answers` (if any) = one bullet per answer, an assumed answer prefixed `Assumed: ` (Phase 2).
 
 Receive `## Result` (Status / Parent slug / Tickets (each ticket also carrying a `peer_set: true|false` Gate 10 hint, and a `shared_conventions:` line when `peer_set` is true) / Topological order / Rationale / a mandatory-present cross-ticket `shared_input_boundary:` signal naming each external input class consumed by `>=2` tickets and the sibling ticket ids, or `none`). Forward each sibling ticket's `shared_input_boundary` membership (the shared input class + the sibling ticket ids) into BOTH that ticket's planner spawn AND that ticket's ticket-evaluator spawn (the Gate 7 sibling-guard / Gate 9 upstream input-axis signal), alongside its per-ticket `peer_set:` / `shared_conventions:` hint, so the grader can see the membership the decomposer observed across ticket boundaries. Failures: `Status: failed` → `ERROR: decomposer failed — <Rationale>`; unavailable → `ERROR: decomposer agent unavailable`; empty Tickets → `ERROR: decomposer returned zero tickets`; cycle → `ERROR: circular dependency detected among tickets: <list>`. All exit non-zero, atomic.
 
 ### Step B-5: Synthesize `scope_context` and invoke `decomposer` (Brief Mode)
 
-`MUST invoke the simple-workflow:decomposer via the Agent tool` with an inline `scope_context` spawn prompt per [references/spec-decomposer-input.md](references/spec-decomposer-input.md) Form B. Body: `Input form: scope_context`; `Parent slug: {parent-slug}` (`{brief_slug}`); `## Context` = brief.md `## Vision`, `## Business Context`, `## Technical Requirements`, `## Scope` (In / Out of Scope, Edge Cases) and `## Constraints`, verbatim; `## Investigation Summary` = Phase 1 `investigation.md` (reused when fresh); `## Socratic Answers` (if any) = one bullet per answer.
+`MUST invoke the simple-workflow:decomposer via the Agent tool` with an inline `scope_context` spawn prompt per [references/spec-decomposer-input.md](references/spec-decomposer-input.md) Form B. Body: `Input form: scope_context`; `Parent slug: {parent-slug}` (`{brief_slug}`); `## Context` = brief.md `## Vision`, `## Business Context`, `## Technical Requirements`, `## Scope` (In / Out of Scope, Edge Cases) and `## Constraints`, verbatim; `## Investigation Summary` = Phase 1 `investigation.md` (reused when fresh); `## Socratic Answers` (if any) = one bullet per answer, an assumed answer prefixed `Assumed: ` (Phase 2).
 
 Same failures as D-4 — atomic.
 
@@ -120,9 +124,11 @@ After Phase 1 completes with a fresh researcher spawn and before Phase 2 (Socrat
 
 ### Phase 2: Socratic Refinement
 
-Brief with `interview_complete: true` skips Phase 2 (no `AskUserQuestion`, no stdin block; ticket file under `.simple-workflow/backlog/` within 10 s on closed stdin). Findings mirrors upstream brief's `interview_complete`. Bare always runs the capped interview unless non-interactive fallback fires.
+Brief with `interview_complete: true` skips Phase 2 (no `AskUserQuestion`, no stdin block; ticket file under `.simple-workflow/backlog/` within 10 s on closed stdin). Findings mirrors upstream brief's `interview_complete`. Bare always runs the capped interview unless assumed answers apply.
 
-Caps (load-bearing): **1 question/round** (up to 3 only when independent), **30 rounds**, **30 total**. Non-interactive fallback: skip Phase 2 if `AskUserQuestion` errors. Do NOT hang.
+Caps (load-bearing): **1 question/round** (up to 3 only when independent), **30 rounds**, **30 total**. Do NOT hang.
+
+**Assumed answers**: with `interview=off`, or when the non-interactive fallback fires (`AskUserQuestion` unavailable, denied or erroring), Phase 2 asks nothing. The orchestrator picks the most likely answer to each open point, passes the answers to the decomposer and the planner, and the planner records them as an `Assumptions:` list in the ticket's `### Implementation Notes`. Full rule: [references/agent-spawn-prompts.md](references/agent-spawn-prompts.md) Phase 2, `#### Assumed answers`.
 
 **args-aware shrinkage**: Phase 2 MUST suppress questions whose answers are already in `$ARGUMENTS` (bare) or brief body (brief mode, `interview_complete: false`). Full rule: [references/agent-spawn-prompts.md](references/agent-spawn-prompts.md) Phase 2.
 
@@ -130,7 +136,7 @@ Caps (load-bearing): **1 question/round** (up to 3 only when independent), **30 
 
 `MUST invoke the simple-workflow:planner via the Agent tool`. `NEVER bypass` by drafting inline — planner output (Background / Scope / ACs / Implementation Notes + category/size/workflow) is the canonical draft. `Fail the task` if planner cannot be invoked. Planner return MUST stay under 500 tokens per the Context Conservation Protocol in `agents/planner.md`.
 
-Scope: ticket structure; category (Security / CodeQuality / Doc / DevOps / Community); size (S/M/L/XL); priority (`P1` / `P2` / `P3`, on the property scale in [references/agent-spawn-prompts.md](references/agent-spawn-prompts.md) Phase 3); workflow chain from [references/workflow-patterns.md](references/workflow-patterns.md). Context: Phase 2 answers, brief content (replaces Phase 2 in brief mode), or findings + decomposer skeleton.
+Scope: ticket structure; category (Security / CodeQuality / Doc / DevOps / Community); size (S/M/L/XL); priority (`P1` / `P2` / `P3`, on the property scale in [references/agent-spawn-prompts.md](references/agent-spawn-prompts.md) Phase 3); workflow chain from [references/workflow-patterns.md](references/workflow-patterns.md). Context: Phase 2 answers or assumed answers, brief content (with its Phase 2 answers or assumed answers when Phase 2 ran), or findings + decomposer skeleton.
 
 **Partition owned by decomposer (all modes)**; planner never re-partitions. See [references/spec-decomposer-input.md](references/spec-decomposer-input.md).
 
@@ -228,6 +234,7 @@ Every `ERROR:` path is atomic: nothing persists under `product_backlog/` (pre-wr
 |---|---|
 | Counter non-numeric | `ERROR: .simple-workflow/.ticket-counter contains non-numeric value '<content>'. Fix or delete the file and retry.` |
 | Empty arguments | Print Usage line, stop |
+| `interview=` value other than `ask` / `off` | `ERROR: invalid interview=<value>. Use interview=ask or interview=off` — stop before reading any input |
 | Both `brief=` and `findings=` | `ERROR: brief= and findings= are mutually exclusive. Pass exactly one.` |
 | `findings=<path>` not on disk | `ERROR: Findings file not found at <path>` |
 | Brief file not on disk | `ERROR: Brief file not found at <path>` |
