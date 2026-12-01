@@ -12,7 +12,7 @@ Max tickets: <N>
 
 <full findings document content, including frontmatter and body>
 
-<optional Socratic Refinement answers, prefixed by `## Socratic Answers`>
+<optional Socratic Refinement answers, prefixed by `## Socratic Answers`; an assumed answer is a bullet prefixed `Assumed: `>
 ```
 
 Body sections expected inside the findings document body (per `references/findings-schema.md`):

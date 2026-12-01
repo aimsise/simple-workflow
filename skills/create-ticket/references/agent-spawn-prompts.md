@@ -42,6 +42,8 @@ For fresh bare and brief runs (no reuse), the orchestrator passes a transient ou
 
 **Bare description mode**: always run the capped interview (unless non-interactive fallback fires).
 
+**`interview=off` (every mode)**: wherever the rules above run the capped interview, use `#### Assumed answers` below instead and ask nothing. Where they skip Phase 2 (`interview_complete: true`), the token changes nothing.
+
 #### args-aware shrinkage (suppress re-asking what the input already answers)
 
 **Scope**: this rule applies to **bare mode** (input is `$ARGUMENTS`) AND **brief mode with `interview_complete: false`** (input is the brief body, principally the `## Vision` / `## Business Context` / `## Technical Requirements` / `## Scope` sections of `brief.md`). The brief-mode `interview_complete: true` path skips Phase 2 entirely, so args-aware shrinkage does NOT run there. Findings mode follows the upstream brief's `interview_complete` value; when Phase 2 runs there, the input is the findings document body.
@@ -75,11 +77,22 @@ Refine scope through targeted questions:
 
 1. Analyze the researcher's findings (or the findings / brief document in the respective modes).
 2. Identify unclear points across scope boundaries, priority, edge cases, constraints.
-3. Use `AskUserQuestion` for one targeted question per round, or up to 3 independent ones (single call; at most 30 rounds and at most 30 questions total). **Non-interactive fallback**: If `AskUserQuestion` is unavailable / errors (typical in `claude -p` / CI where stdin is not a TTY), skip Phase 2 and proceed to Phase 3 with researcher findings only. Note "Phase 2 skipped (non-interactive mode)" in the final summary. Do NOT hang.
+3. Use `AskUserQuestion` for one targeted question per round, or up to 3 independent ones (single call; at most 30 rounds and at most 30 questions total). **Non-interactive fallback**: If `AskUserQuestion` is unavailable / denied / errors (typical in `claude -p` / CI where stdin is not a TTY), stop asking and continue under `#### Assumed answers` below; the answers already received in earlier rounds stay as they are. Do NOT hang.
 4. Save the answers for the Phase 3 planner prompt.
 5. **Convergence**: stop the interview once the user indicates sufficiency, scope is clear, or 30 rounds or 30 questions have been reached.
 
 If investigation yields sufficient clarity (e.g., simple S-size with obvious scope), skip questioning and proceed to Phase 3.
+
+#### Assumed answers
+
+Assumed answers replace the questions of Phase 2 with the orchestrator's own answers. They apply when the run carries `interview=off`, and when the non-interactive fallback above fires. They never apply where Phase 2 is skipped by `interview_complete: true`: that input already answers the interview, so nothing is assumed.
+
+1. Classify the candidate questions exactly as the args-aware shrinkage rule above does. An `args-resolved` item needs no answer.
+2. For every `needs-question` item (the 30-question cap does not apply, since nothing is asked), choose the most likely answer: the one the input and the researcher's findings support best, consistent with the conventions the investigation found. When two answers are about equally likely, choose the one with the narrower scope (fewer behaviours or files changed), so that no ticket commits to work the user did not ask for.
+3. Ask nothing during Phase 2, in any form: no `AskUserQuestion` call and no plain-text question that ends the turn. Only the questions of Phase 2 are removed; the Phase 4 question about tickets still failing after their last round, and every `ERROR:` stop, behave exactly as without assumed answers.
+4. Write each choice as one line: `<what was assumed> (alternatives: <the other plausible answers>; reason: <why this one>)`. Keep it one flat line, with no nested list and no line break.
+5. Pass the lines to the decomposer as its `## Socratic Answers` section, each bullet prefixed `Assumed: ` (`references/spec-decomposer-input.md`), since the partition is fixed before Phase 3. Pass them to every planner spawn as well, initial and retry; the planner copies the lines that bear on its ticket, verbatim and without the `Assumed: ` prefix, to the end of the ticket's `### Implementation Notes` as the line `Assumptions:` followed by one `- <line>` bullet per assumption. An assumption that bears on every ticket, or on no ticket in particular, goes to every ticket, so that each assumption appears in at least one ticket; a ticket that no assumption bears on gets no `Assumptions:` list.
+6. Note it in the final summary with two lines: first `Phase 2 skipped (interview=off)` when the run carried `interview=off`, else `Phase 2 ended early (non-interactive mode)` when the fallback fired after some rounds were answered (those answers are passed as usual and only the remaining items are assumed), else `Phase 2 skipped (non-interactive mode)`; then `Assumptions: <n>`, where `<n>` is the number of lines written in step 4 (`0` when every candidate was `args-resolved`).
 
 ## Phase 3: Ticket Draft (planner agent)
 
@@ -94,8 +107,8 @@ Planner scope:
 3. Workflow recommendations based on category × size, using workflow patterns in `references/workflow-patterns.md`.
 
 Additional context for the planner:
-- Phase 2 answers (scope, priority, edge cases, constraints).
-- If brief was provided: full brief content (replaces Phase 2 answers).
+- Phase 2 answers (scope, priority, edge cases, constraints), and the assumed answers with the instruction to list those that bear on the ticket under `Assumptions:` (Phase 2 `#### Assumed answers`, step 5).
+- If brief was provided: full brief content, plus the Phase 2 answers or assumed answers when Phase 2 ran (it does not with `interview_complete: true`).
 - If findings mode: decomposer-returned skeleton (title, scope_summary, size, depends_on) plus the findings file content, so the planner can lift affected files and observable outcomes verbatim.
 - **Available capabilities** (verbatim copy of the orchestrator's Pre-computed Context probes): the `Available user skills:` line AND the `Available MCP servers:` line MUST be inlined into the spawn prompt as-is. **MCP inheritance under v8.0.0.** The productive subagents (`implementer`, `planner`, `researcher`, `test-writer`) omit their `tools:` field and therefore inherit the parent session's full tool inventory — including every MCP server configured in `.mcp.json` (project scope) and `~/.claude.json` (user scope), regardless of server name. The orchestrator MUST still serialise the `Available user skills:` and `Available MCP servers:` probes verbatim into the spawn prompt and bind each runtime / visual AC to a concrete capability in the planner's `### Capabilities` table — relevance remains upstream-authoritative. The subagent treats unbound `mcp__*` tools as off-limits even though they appear in its tool inventory (per the agent body's `## Bound Capabilities (Handoff from Orchestrator)` section). The verdict / read-only agents (`ac-evaluator`, `code-reviewer`, `decomposer`, `security-scanner`, `ticket-evaluator`, `tune-analyzer`) retain explicit `tools:` allowlists and do NOT inherit MCP. Empty probe outputs (`(none)`) are passed through unchanged — the planner needs to know whether the gap is "no capability found" vs "not yet probed".
 - The literal instruction: "Each AC will be evaluated by an independent evaluator against the canonical AC Quality Criteria at `skills/create-ticket/references/ac-quality-criteria.md` (absolute path: `{rubric_path}`). The planner MUST `Read` that file and follow it as the sole source of truth for Gates 1-10 (including Gate 6.5), including the Gate 4 observation-point carve-out, the Gate 5 size-mismatch rationale rule, the Gate 7 oracle-independence requirement for computational ACs, the Gate 8 independent-evidence requirement for behavioral ACs, the Gate 9 failure-class-coverage requirement for Scope-touched external boundaries, and the Gate 10 peer-set-uniformity requirement. The decomposer's `peer_set:` / `shared_conventions:` hint for this ticket is forwarded below as the upstream peer-set signal, AND — when this ticket is a member of a cross-ticket `shared_input_boundary` family (the same external input class is consumed by sibling tickets too) — that membership (the shared input class + the sibling ticket ids) is forwarded as the upstream signal for the rubric's Gate 7 sibling-guard requirement, which states what each member, including one that delegates to a shared parser, owes in its Gate 9 R2 row. ACs that fail any gate will be rejected." Substitute `{rubric_path}` with the absolute path of the rubric's rules file the orchestrator resolves (the first of the two files it `Read`s for the Phase 4 evaluator, and the only one the planner receives); the plugin-relative path does not exist in the user's repository.
@@ -137,7 +150,7 @@ For every `ticket-evaluator` spawn (both the initial evaluation and any retry re
 
 a. Save the evaluator's Feedback transcript.
 
-b. Re-spawn the **simple-workflow:planner** with: original ticket content (inlined verbatim into the spawn prompt); evaluator Feedback (all FAIL items + improvement suggestions); the rubric's absolute path, as in the Phase 3 literal instruction (Reading the rubric is not a ticket search, so the FS-search ban below does not cover it); instruction "For each FAIL item you revise, prepend a 'Change rationale: [why this addresses the feedback]' comment above the revised section. The evaluator reviews the rationale to verify intent."
+b. Re-spawn the **simple-workflow:planner** with: original ticket content (inlined verbatim into the spawn prompt); the assumed answers of Phase 2, if any, with the instruction to keep the draft's `Assumptions:` list verbatim; evaluator Feedback (all FAIL items + improvement suggestions); the rubric's absolute path, as in the Phase 3 literal instruction (Reading the rubric is not a ticket search, so the FS-search ban below does not cover it); instruction "For each FAIL item you revise, prepend a 'Change rationale: [why this addresses the feedback]' comment above the revised section. The evaluator reviews the rationale to verify intent."
 
 #### Retry planner FS-search ban (token-efficiency contract)
 

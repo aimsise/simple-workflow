@@ -38,6 +38,7 @@ Every `ERROR:` before Delivery is atomic: nothing reaches the destination (befor
 | A source was truncated (at 60,000 characters, or to its share of the 150,000-character intake total), a `dir:` skipped files (unsupported kind or name, or beyond the 50-source cap), a `dir:` has directories below 5 levels, a follow-up read failed or follow-up reads stopped at the 50-source cap, or a workbook got no sheet render | Not an error: continue, print the `WARNING:` line of [references/sources.md](references/sources.md), repeat it in the Final summary |
 | Unknown `depth=` or `confirm=` value | `ERROR: depth= must be standard, thorough or exhaustive` / `ERROR: confirm= must be yes or no` |
 | No ask-user tool on this host and no `confirm=` token | Not an error: `confirm=yes` is implied; print `NOTE: this host has no ask-user tool; running as if confirm=yes was passed (a remote create is not confirmed first, and a ticket still graded FAIL is delivered as FAIL (unresolved)); pass confirm=no to stop instead` once right after the destination preflight, repeat it in the Final summary, continue |
+| Unknown `interview=` value | `ERROR: interview= must be ask or off` |
 | Unknown `keep_scratch=` value | `ERROR: keep_scratch= must be yes or no` |
 | Unknown `render=` value | `ERROR: render= must be auto, off, excel or soffice` |
 | A `rounds=` value other than an integer from 1 to 5, or a `max_tickets=` value other than an integer from 1 to 30 | `ERROR: rounds= must be an integer from 1 to 5` / `ERROR: max_tickets= must be an integer from 1 to 30` |

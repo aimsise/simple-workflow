@@ -12484,5 +12484,46 @@ assert_true \
 
 echo ""
 
+# =============================================================================
+# Category CT-IV: /create-ticket interview=ask|off (assumed answers)
+# `interview=off` asks no Phase 2 question; the orchestrator picks the most
+# likely answer to each open point and the planner records it under
+# `Assumptions:` in the ticket's `### Implementation Notes`. The same
+# procedure serves the non-interactive fallback, which before recorded nothing.
+# =============================================================================
+echo "--- Cat CT-IV: /create-ticket interview=ask|off ---"
+IV_SKILL="$REPO_DIR/skills/create-ticket/SKILL.md"
+IV_SPAWN="$REPO_DIR/skills/create-ticket/references/agent-spawn-prompts.md"
+IV_DECOMP_IN="$REPO_DIR/skills/create-ticket/references/spec-decomposer-input.md"
+IV_DISPATCH="$REPO_DIR/skills/create-ticket/references/mode-dispatch-flows.md"
+iv1_hint=$(grep -E '^argument-hint:' "$IV_SKILL" | grep -cF '[interview=ask|off]' || true)
+iv1_err=$(grep -cF 'ERROR: invalid interview=<value>. Use interview=ask or interview=off' "$IV_SKILL" || true)
+iv1_usage=$(grep -F 'print `Usage: /create-ticket' "$IV_SKILL" | grep -cF '[interview=ask|off]' || true)
+iv1_result="false"
+if [ "${iv1_hint:-0}" -eq 1 ] && [ "${iv1_err:-0}" -ge 2 ] && [ "${iv1_usage:-0}" -eq 1 ]; then iv1_result="true"; fi
+assert_true \
+  "CT-IV-1: create-ticket SKILL.md declares interview=ask|off in argument-hint ($iv1_hint=1) and Usage ($iv1_usage=1), with its ERROR line in Argument Parsing and Error Handling ($iv1_err>=2)" \
+  "$iv1_result"
+iv2_missing=""
+# shellcheck disable=SC2016  # literal backticks and angle brackets
+for iv2_tok in '#### Assumed answers' '**`interview=off` (every mode)**' 'no `AskUserQuestion` call and no plain-text question that ends the turn' '`<what was assumed> (alternatives: <the other plausible answers>; reason: <why this one>)`' 'each bullet prefixed `Assumed: `' '`Phase 2 skipped (interview=off)`' '`Phase 2 skipped (non-interactive mode)`' '`Assumptions: <n>`' 'continue under `#### Assumed answers` below' '`Phase 2 ended early (non-interactive mode)`' 'goes to every ticket, so that each assumption appears in at least one ticket' 'with the instruction to keep the draft'"'"'s `Assumptions:` list verbatim'; do
+  grep -qF -- "$iv2_tok" "$IV_SPAWN" || iv2_missing="$iv2_missing [$iv2_tok]"
+done
+assert_true \
+  "CT-IV-2: agent-spawn-prompts.md Phase 2 defines the assumed-answer procedure used by interview=off and the non-interactive fallback (missing:${iv2_missing:- none})" \
+  "$([ -z "$iv2_missing" ] && echo true || echo false)"
+iv3_skill=$(grep -cF '**Assumed answers**: with `interview=off`' "$IV_SKILL" || true)
+iv3_decomp=$(grep -cF 'one bullet each prefixed `Assumed: `' "$IV_DECOMP_IN" || true)
+iv3_agent=$(grep -cF 'a bullet prefixed `Assumed: ` is the orchestrator' "$REPO_DIR/agents/decomposer.md" || true)
+iv3_dispatch=$(grep -cF 'with `interview=off`, or when the non-interactive fallback fires' "$IV_DISPATCH" || true)
+iv3_old=$(grep -cF 'proceed to Phase 3 with researcher findings only' "$IV_SPAWN" || true)
+iv3_result="false"
+if [ "${iv3_skill:-0}" -eq 1 ] && [ "${iv3_decomp:-0}" -eq 1 ] && [ "${iv3_agent:-0}" -eq 1 ] && [ "${iv3_dispatch:-0}" -ge 1 ] && [ "${iv3_old:-0}" -eq 0 ]; then iv3_result="true"; fi
+assert_true \
+  "CT-IV-3: assumed answers reach SKILL.md Phase 2 ($iv3_skill=1), the decomposer input contract ($iv3_decomp=1) and agent ($iv3_agent=1), and the mode-dispatch steps ($iv3_dispatch>=1); the old record-nothing fallback wording is gone ($iv3_old=0)" \
+  "$iv3_result"
+
+echo ""
+
 # --- Summary ---
 print_summary

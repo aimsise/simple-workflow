@@ -42,11 +42,11 @@ Locate the `## Required Work Units` section. Enumerate child headings matching r
 
 ### Step F-4: Brief-backed short-circuit (Socratic skip)
 
-If the findings file was supplied alongside (or was derived from) a brief with frontmatter `interview_complete: true`, skip Phase 2 Socratic Refinement entirely (do NOT invoke `AskUserQuestion`). Otherwise run the capped Socratic Refinement (one question per round, up to 3 when independent; max 30 rounds, max 30 questions total — see SKILL.md Phase 2) before invoking the decomposer.
+If the findings file was supplied alongside (or was derived from) a brief with frontmatter `interview_complete: true`, skip Phase 2 Socratic Refinement entirely (do NOT invoke `AskUserQuestion`). Otherwise run the capped Socratic Refinement (one question per round, up to 3 when independent; max 30 rounds, max 30 questions total — see SKILL.md Phase 2) before invoking the decomposer; with `interview=off`, or when the non-interactive fallback fires, use assumed answers instead (SKILL.md Phase 2).
 
 ### Step F-5: Invoke `decomposer` agent
 
-The orchestrator MUST invoke the `simple-workflow:decomposer` via the Agent tool with `Input form: findings_doc` per `references/spec-decomposer-input.md` Form A. Pass the findings document's full content (frontmatter included) plus any Socratic Refinement answers appended as `## Socratic Answers`.
+The orchestrator MUST invoke the `simple-workflow:decomposer` via the Agent tool with `Input form: findings_doc` per `references/spec-decomposer-input.md` Form A. Pass the findings document's full content (frontmatter included) plus any Socratic Refinement answers, assumed answers included, appended as `## Socratic Answers`.
 
 Receive the structured `## Result` block (Status / Parent slug / Tickets / Topological order / Rationale). The decomposer's return value is bounded by the Context Conservation Protocol in `agents/decomposer.md` (under 500 tokens) — no file content is echoed back. Reconcile parent slug if decomposer disagrees with the derived value; decomposer wins if `slug_hint` was absent.
 
@@ -67,7 +67,7 @@ The literal word `circular` MUST appear in stdout. Exit non-zero. Do NOT touch `
 
 ### Step F-7: Per-ticket planner expansion
 
-For each ticket skeleton returned by the decomposer, in topological order, invoke the `simple-workflow:planner` via the Agent tool with the skeleton (title, scope_summary, size, findings context). Receive the full `ticket.md` draft (Background / Scope / Acceptance Criteria / Implementation Notes / Claude Code Workflow). Bind the planner to the canonical AC Quality Criteria at `skills/create-ticket/references/ac-quality-criteria.md` (see SKILL.md Phase 3; the spawn prompt carries the rubric's absolute path `{rubric_path}`).
+For each ticket skeleton returned by the decomposer, in topological order, invoke the `simple-workflow:planner` via the Agent tool with the skeleton (title, scope_summary, size, findings context) plus the Phase 2 answers or assumed answers, if any. Receive the full `ticket.md` draft (Background / Scope / Acceptance Criteria / Implementation Notes / Claude Code Workflow). Bind the planner to the canonical AC Quality Criteria at `skills/create-ticket/references/ac-quality-criteria.md` (see SKILL.md Phase 3; the spawn prompt carries the rubric's absolute path `{rubric_path}`).
 
 ### Step F-8: Per-ticket evaluation
 
@@ -104,7 +104,7 @@ The `{brief_mode}` value gates two downstream behaviors:
 - **Step W-8 autopilot-policy propagation**: only runs when `brief_mode == auto`. When `brief_mode == manual`, propagation is skipped — SKILL.md Step W-8 emits the audit-trace line `[POLICY-PROPAGATION] skipped: brief mode=manual`.
 - **Phase 4 ticket-evaluator's `gates.ticket_quality_fail` brief-parent fallback**: only consulted when `brief_mode == auto`. When `brief_mode == manual`, the brief-parent `autopilot-policy.yaml` lookup is skipped.
 
-**Stdin independence (`interview_complete: true`)**: when the brief frontmatter contains `interview_complete: true`, `/create-ticket` MUST be able to produce a ticket file under `.simple-workflow/backlog/` within 10 seconds even if stdin is a closed file descriptor. When `interview_complete: false` (or absent), the skill blocks on `AskUserQuestion` / stdin until at least one answer arrives.
+**Stdin independence (`interview_complete: true`)**: when the brief frontmatter contains `interview_complete: true`, `/create-ticket` MUST be able to produce a ticket file under `.simple-workflow/backlog/` within 10 seconds even if stdin is a closed file descriptor. When `interview_complete: false` (or absent), the skill runs Phase 2: the capped interview, which waits on `AskUserQuestion` / stdin until at least one answer arrives, or assumed answers with `interview=off` or when the non-interactive fallback fires.
 
 ### Step B-3: Phase 1 — Researcher (with reuse condition)
 
@@ -114,7 +114,7 @@ Run SKILL.md Phase 1. For brief mode, the researcher writes `investigation.md` t
 
 ### Step B-4: Phase 2 — Socratic Refinement
 
-If the brief's frontmatter contains `interview_complete: true`, **skip Phase 2 entirely**. Otherwise run the capped Socratic Refinement (one question per round, up to 3 when independent; max 30 rounds, max 30 questions total). Non-interactive fallback: skip Phase 2 and proceed.
+If the brief's frontmatter contains `interview_complete: true`, **skip Phase 2 entirely**. Otherwise run the capped Socratic Refinement (one question per round, up to 3 when independent; max 30 rounds, max 30 questions total). With `interview=off`, or when the non-interactive fallback fires, ask nothing and use assumed answers instead (SKILL.md Phase 2).
 
 ### Step B-5: Synthesize `scope_context` and invoke `decomposer`
 
@@ -124,7 +124,7 @@ Construct an inline `scope_context` spawn prompt per `references/spec-decomposer
 - Header: `Parent slug: {parent-slug}` (i.e. `{brief_slug}`)
 - Body section `## Context`: the brief.md `## Vision`, `## Business Context`, `## Technical Requirements`, `## Scope` (In / Out of Scope, Edge Cases) and `## Constraints` sections concatenated verbatim
 - Body section `## Investigation Summary`: full content of `investigation.md` from B-3
-- Body section `## Socratic Answers` (only if B-4 collected at least one answer): one bullet per answer
+- Body section `## Socratic Answers` (only if B-4 produced at least one answer or assumed answer): one bullet per answer, an assumed answer prefixed `Assumed: `
 
 Invoke the `simple-workflow:decomposer` via the Agent tool with this spawn prompt. Receive the structured `## Result` block (Status / Parent slug / Tickets / Topological order / Rationale).
 
@@ -132,7 +132,7 @@ Failure paths (identical to Findings Mode F-5 / F-6): `Status: failed` → `ERRO
 
 ### Step B-6: Per-ticket planner expansion
 
-For each ticket skeleton returned by the decomposer, in topological order, invoke the `simple-workflow:planner` via the Agent tool with the skeleton (title, scope_summary, size) plus the brief content and Phase 1 investigation as supporting context. Bind the planner to `references/ac-quality-criteria.md` (see SKILL.md Phase 3; the spawn prompt carries the rubric's absolute path `{rubric_path}`). The planner does NOT re-partition — the decomposer already decided the ticket count in Step B-5.
+For each ticket skeleton returned by the decomposer, in topological order, invoke the `simple-workflow:planner` via the Agent tool with the skeleton (title, scope_summary, size) plus the brief content, the Phase 2 answers or assumed answers (if any) and Phase 1 investigation as supporting context. Bind the planner to `references/ac-quality-criteria.md` (see SKILL.md Phase 3; the spawn prompt carries the rubric's absolute path `{rubric_path}`). The planner does NOT re-partition — the decomposer already decided the ticket count in Step B-5.
 
 ### Step B-7: Per-ticket evaluation
 
@@ -160,7 +160,7 @@ Run SKILL.md Phase 1. Researcher writes `investigation.md` to `.simple-workflow/
 
 ### Step D-3: Phase 2 — Socratic Refinement
 
-Run the capped Socratic Refinement (one question per round, up to 3 when independent; max 30 rounds, max 30 questions total). Non-interactive fallback: skip Phase 2 and proceed with the researcher's findings only.
+Run the capped Socratic Refinement (one question per round, up to 3 when independent; max 30 rounds, max 30 questions total). With `interview=off`, or when the non-interactive fallback fires, ask nothing and use assumed answers instead (SKILL.md Phase 2).
 
 ### Step D-4: Synthesize `scope_context` and invoke `decomposer`
 
@@ -170,7 +170,7 @@ Construct an inline `scope_context` spawn prompt per `references/spec-decomposer
 - Header: `Parent slug: {parent-slug}`
 - Body section `## Context`: the bare description text verbatim
 - Body section `## Investigation Summary`: full content of `investigation.md` from D-2
-- Body section `## Socratic Answers` (only if D-3 collected at least one answer): one bullet per answer
+- Body section `## Socratic Answers` (only if D-3 produced at least one answer or assumed answer): one bullet per answer, an assumed answer prefixed `Assumed: `
 
 Invoke the `simple-workflow:decomposer` via the Agent tool with this spawn prompt. Receive the structured `## Result` block (Status / Parent slug / Tickets / Topological order / Rationale).
 
@@ -178,7 +178,7 @@ Failure paths (identical to Findings Mode F-5 / F-6): `Status: failed` → `ERRO
 
 ### Step D-5: Per-ticket planner expansion
 
-For each ticket skeleton returned by the decomposer, in topological order, invoke the `simple-workflow:planner` via the Agent tool with the skeleton (title, scope_summary, size) plus the bare description and Phase 1 investigation as supporting context. Bind the planner to `references/ac-quality-criteria.md` (see SKILL.md Phase 3; the spawn prompt carries the rubric's absolute path `{rubric_path}`). The planner does NOT re-partition — the decomposer already decided the ticket count in Step D-4.
+For each ticket skeleton returned by the decomposer, in topological order, invoke the `simple-workflow:planner` via the Agent tool with the skeleton (title, scope_summary, size) plus the bare description, the Phase 2 answers or assumed answers and Phase 1 investigation as supporting context. Bind the planner to `references/ac-quality-criteria.md` (see SKILL.md Phase 3; the spawn prompt carries the rubric's absolute path `{rubric_path}`). The planner does NOT re-partition — the decomposer already decided the ticket count in Step D-4.
 
 ### Step D-6: Per-ticket evaluation
 
