@@ -3,6 +3,8 @@ CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
 .claude/*.lock
+# Local skills for developing this plugin (never tracked)
+.claude/skills/
 
 # simple-workflow plugin runtime artifacts (docs, backlog, knowledge base)
 .simple-workflow/
