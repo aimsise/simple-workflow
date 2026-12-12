@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.10.1] — 2026-12-12
+
+**TL;DR.** Fixes lost `runtime_metrics` entries and repeated `seq` values in the Phase 4 verdict log on hosts whose `mkdir` is not exclusive under a race, such as the uutils `mkdir` of Ubuntu 26.04 (now the GitHub `ubuntu-latest` runner, where CI had started failing). Both hook locks are now taken by an `O_EXCL` create of `<file>.lock/held`. Nothing changes for callers or for the files the hooks write.
+
+### Fixed
+
+- `hooks/lib/runtime-metrics.sh` and `hooks/create-ticket-metrics.sh` took their lock with `mkdir <file>.lock`. The uutils `mkdir` shipped with Ubuntu 26.04 can report success to several processes racing to create the same directory, so parallel hooks could all enter the critical section: a `runtime_metrics` entry was lost, or two verdict rows got the same `seq`. The lock is now the file `<file>.lock/held`, created with bash's noclobber redirect (an `O_EXCL` open, a builtin that behaves the same on macOS and Linux); the `.lock` directory is only its container. The bounded wait and the stale-lock takeover are unchanged.
+- The lock release can no longer abort a caller running under `set -e` when another process is already waiting inside the `.lock` directory.
+
+### Verification
+
+- `tests/test-hooks-lib.sh` 182 / 182 (new: a held lock with a `mkdir` that always reports success still makes the append wait; the release survives `set -euo pipefail`). Both new checks fail on the v11.10.0 code.
+- `tests/test-create-ticket-metrics.sh` 64 / 64 (new: an empty `.lock` directory is used at once; a held lock with the always-succeeding `mkdir` still makes the hook wait).
+- 8-way parallel append in an Ubuntu 26.04 container: `runtime_metrics` 194 / 200 failing rounds before the fix, 0 / 300 after; Phase 4 verdict log 94 / 100 before, 0 / 200 after.
+- `tests/run-all.sh` passes on macOS and in the Ubuntu 26.04 container; `tests/test-skill-contracts.sh` 934 / 934; `tests/test-path-consistency.sh` 145 / 145.
+
 ## [11.10.0] — 2026-12-02
 
 **TL;DR.** `/create-ticket` takes `interview=ask|off`. With `interview=off` it asks no interview question: it answers each open point itself with the most likely answer and records every such answer under `Assumptions:` in the ticket's `### Implementation Notes`, with the alternatives and the reason. The same procedure now serves the non-interactive fallback, which used to skip the interview and record nothing. The default, `interview=ask`, keeps the interview exactly as before. The generated standalone skill carries the same option.

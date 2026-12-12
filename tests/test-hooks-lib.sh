@@ -1668,7 +1668,7 @@ else
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 
-# 5.x: concurrent appends are serialised by the mkdir lock (hooks on one event
+# 5.x: concurrent appends are serialised by the `.lock/held` lock (hooks on one event
 # run in parallel; up to three Stop hooks append to the same state file in the
 # same tick). 8 parallel appends MUST yield 8 entries and leave no lock dir.
 TESTS_TOTAL=$((TESTS_TOTAL + 1))
@@ -1687,6 +1687,56 @@ else
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 rm -rf "$RM_CC_TMP" "$RM_CC_TMP.lock"
+
+# 5.y: exclusion does not rest on `mkdir`'s exit status. The uutils `mkdir` of
+# Ubuntu 26.04 can report success to several processes racing for the same
+# directory; the shim below always reports success, its worst case. With the
+# lock held (`<file>.lock/held` present), an append must wait for the release
+# instead of writing at once.
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+RM_MX_TMP="$(mktemp)"
+printf 'version: 1\nparent_slug: mx\ntickets: []\nruntime_metrics: []\n' > "$RM_MX_TMP"
+RM_MX_BIN="$(mktemp -d)"
+RM_MX_REAL_MKDIR="$(command -v mkdir)"
+printf '#!/bin/sh\n"%s" "$@" 2>/dev/null\nexit 0\n' "$RM_MX_REAL_MKDIR" > "$RM_MX_BIN/mkdir"
+chmod +x "$RM_MX_BIN/mkdir"
+mkdir "$RM_MX_TMP.lock" && : > "$RM_MX_TMP.lock/held"
+PATH="$RM_MX_BIN:$PATH" bash -c "source '$RM_PATH' && append_runtime_metrics_entry '$RM_MX_TMP' 'session_end' 'normal_completion' '2026-12-10T00:00:00Z' '1' '0' '0' 'null'" &
+RM_MX_PID=$!
+sleep 0.5
+RM_MX_EARLY="$(grep -cE '^[[:space:]]*- boundary: session_end' "$RM_MX_TMP" || true)"
+# Release by removing `held` only: the waiter may take the lock at once and
+# then owns the directory, which its own release removes.
+rm -f "$RM_MX_TMP.lock/held"
+wait "$RM_MX_PID" || true
+RM_MX_LATE="$(grep -cE '^[[:space:]]*- boundary: session_end' "$RM_MX_TMP" || true)"
+if [ "${RM_MX_EARLY:-0}" -eq 0 ] && [ "${RM_MX_LATE:-0}" -eq 1 ] && [ ! -e "$RM_MX_TMP.lock" ]; then
+  echo -e "  ${GREEN}PASS${NC} held lock + a mkdir that always reports success -> append waits for the release, then writes 1 entry, lock released"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo -e "  ${RED}FAIL${NC} held lock + always-succeeding mkdir: expected 0 entries while held, 1 after release, no lock; got early=$RM_MX_EARLY late=$RM_MX_LATE lock=$([ -e "$RM_MX_TMP.lock" ] && echo present || echo absent)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+rm -rf "$RM_MX_TMP" "$RM_MX_TMP.lock" "$RM_MX_BIN"
+
+# 5.z: the release survives `set -e`. A waiter can create `held` between the
+# holder's `rm` and `rmdir`, so the release's `rmdir` fails routinely; six
+# callers run under `set -euo pipefail`, and must still reach their next
+# command. A foreign file in the `.lock` directory makes that rmdir fail here.
+TESTS_TOTAL=$((TESTS_TOTAL + 1))
+RM_SE_TMP="$(mktemp)"
+printf 'version: 1\nparent_slug: se\ntickets: []\nruntime_metrics: []\n' > "$RM_SE_TMP"
+mkdir "$RM_SE_TMP.lock" && : > "$RM_SE_TMP.lock/foreign"
+RM_SE_OUT="$(bash -c "set -euo pipefail; source '$RM_PATH'; append_runtime_metrics_entry '$RM_SE_TMP' 'session_end' 'normal_completion' '2026-12-10T00:00:00Z' '1' '0' '0' 'null'; echo after-append" 2>/dev/null || true)"
+RM_SE_COUNT="$(grep -cE '^[[:space:]]*- boundary: session_end' "$RM_SE_TMP" || true)"
+if [ "$RM_SE_OUT" = "after-append" ] && [ "${RM_SE_COUNT:-0}" -eq 1 ] && [ ! -e "$RM_SE_TMP.lock/held" ]; then
+  echo -e "  ${GREEN}PASS${NC} release whose rmdir fails (non-empty .lock) -> caller under set -e continues, 1 entry, held removed"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo -e "  ${RED}FAIL${NC} release under set -e: expected 'after-append', 1 entry, no held; got out='$RM_SE_OUT' count=$RM_SE_COUNT held=$([ -e "$RM_SE_TMP.lock/held" ] && echo present || echo absent)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+rm -rf "$RM_SE_TMP" "$RM_SE_TMP.lock"
 
 echo ""
 print_summary

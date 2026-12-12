@@ -52,8 +52,9 @@ field, `.runtime_metrics`: an append-only list that only hooks write. Six hooks
 append to it — the Stop and checkpoint guards (`autopilot-continue.sh`,
 `impl-checkpoint-guard.sh`, `scout-checkpoint-guard.sh`), `pre-compact-save.sh`,
 and the two auto-compact hooks — all through `append_runtime_metrics_entry`
-(`hooks/lib/runtime-metrics.sh`), which serialises the append with a
-`<state_file>.lock` directory lock. The entry shape is documented in
+(`hooks/lib/runtime-metrics.sh`), which serialises the append with the lock
+file `<state_file>.lock/held` (an `O_EXCL` create). The entry shape is
+documented in
 [`state-file.md` § `runtime_metrics:` schema](../skills/autopilot/references/state-file.md#runtime_metrics-schema),
 and the `boundary` / `stop_reason` value domains in
 [`stop-reason-taxonomy.md`](../skills/autopilot/references/stop-reason-taxonomy.md).
@@ -228,15 +229,17 @@ handle:
   or when the directory or the file is not writable, so the log can miss
   gradings.
 
-The read-count and the append run under a `<file>.lock` `mkdir` lock (100 x
-20 ms bounded wait, then a stale-lock takeover), so concurrent stops in one
+The read-count and the append run under a lock: the file `<file>.lock/held`,
+created with bash's noclobber redirect (an `O_EXCL` open, so exactly one
+process creates it; the `.lock` directory is only its container), with a
+100 x 20 ms bounded wait, then a stale-lock takeover. So concurrent stops in one
 session get distinct `seq` values. If even the takeover fails the row is
 appended unlocked; the line stays whole, but its `seq` can repeat another
 row's. The takeover is time-based, as in `hooks/lib/runtime-metrics.sh`: it
 does not check that the holder has exited, so a holder still counting after
 the 2 s wait (only plausible with a log of hundreds of thousands of rows) can
-lose the lock, and `seq` can then repeat. A regular file or a non-empty
-directory at the `.lock` path cannot be taken over, so until someone removes
-it every stop waits the full 2 s and appends unlocked. Readers should skip a
-line that does not parse as a JSON object, as the hook does when it counts.
+lose the lock, and `seq` can then repeat. A regular file at the `.lock` path
+cannot be taken over, so until someone removes it every stop waits the full
+2 s and appends unlocked. Readers should skip a line that does not parse as a
+JSON object, as the hook does when it counts.
 Deleting the file starts every count again at 1.

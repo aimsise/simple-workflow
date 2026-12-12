@@ -82,8 +82,12 @@
 # lock. No path (cwd, transcript_path, report path), no ticket text and no
 # evaluator feedback is ever written into a row.
 #
-# Lock: the count + append is serialised by a `<file>.lock` mkdir lock with a
-# bounded wait (100 x 20 ms) and a stale-lock takeover, the same pattern as
+# Lock: the count + append is serialised by a lock file `<file>.lock/held`,
+# created with bash's noclobber redirect (`set -C; : > file`, an O_EXCL open,
+# so the kernel lets exactly one process create it); the `.lock` directory is
+# only its container. `mkdir`'s exit status alone is not a lock: the uutils
+# `mkdir` of Ubuntu 26.04 can report success to several racing processes.
+# Bounded wait (100 x 20 ms), then a stale-lock takeover, the same pattern as
 # hooks/lib/runtime-metrics.sh. That file's `_rm_lock_acquire` is NOT reused:
 # it is a private (underscore) helper of the runtime_metrics YAML writer, and
 # sourcing that library would make this hook one of its `Sourced by:` callers,
@@ -93,9 +97,8 @@
 # Known limits, shared with that library: the takeover is time-based, with no
 # check that the holder is dead, so a holder still counting after the 2 s
 # wait (a log of hundreds of thousands of rows) can lose the lock and seq can
-# then repeat; and a regular file or a non-empty directory at the `.lock` path
-# cannot be taken over, so every stop waits the full 2 s and appends unlocked
-# until someone removes it.
+# then repeat; and a regular file at the `.lock` path cannot be taken over, so
+# every stop waits the full 2 s and appends unlocked until someone removes it.
 #
 # jq is required both to parse the payload and to serialise the row. When it
 # is missing the hook exits 0 silently: there is deliberately no pure-shell
@@ -301,22 +304,34 @@ fi
 
 LOCK_DIR="$METRICS_FILE.lock"
 LOCK_HELD=0
+_ctm_lock_remove() {
+  # A non-empty directory (another holder already inside) stays.
+  rm -f "$LOCK_DIR/held" 2>/dev/null || true
+  rmdir "$LOCK_DIR" 2>/dev/null || true
+  return 0
+}
 _ctm_release() {
   if [ "$LOCK_HELD" = "1" ]; then
-    rmdir "$LOCK_DIR" 2>/dev/null || true
+    _ctm_lock_remove
     LOCK_HELD=0
   fi
 }
 trap _ctm_release EXIT
 
+_ctm_lock_try() {
+  # Succeeds only for the one process whose O_EXCL open creates `held`.
+  mkdir "$LOCK_DIR" 2>/dev/null || true
+  ( set -C; : > "$LOCK_DIR/held" ) 2>/dev/null
+}
+
 _ctm_lock_acquire() {
   local i=0
-  while ! mkdir "$LOCK_DIR" 2>/dev/null; do
+  while ! _ctm_lock_try; do
     i=$((i + 1))
     if [ "$i" -ge 100 ]; then
       # Stale lock (holder crashed) or pathological contention: take it over.
-      rmdir "$LOCK_DIR" 2>/dev/null || true
-      mkdir "$LOCK_DIR" 2>/dev/null && return 0
+      _ctm_lock_remove
+      _ctm_lock_try && return 0
       return 1
     fi
     sleep 0.02
