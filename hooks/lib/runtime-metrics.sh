@@ -112,21 +112,40 @@ _rm_numeric_or_null() {
 # hooks (autopilot-continue / impl-checkpoint-guard / scout-checkpoint-guard)
 # append to the SAME `runtime_metrics:` list of the same state file in the same
 # tick. Each tier below is a read-modify-write (yq -i / python rewrite), so two
-# concurrent appends could drop one entry. A `mkdir`-based lock serialises
-# them portably (no `flock` on stock macOS). Bounded wait (~2 s, 100 x 20 ms)
-# then a stale-lock takeover so a crashed holder can never wedge a hook.
+# concurrent appends could drop one entry. The lock is the file
+# `<state_file>.lock/held`, created with bash's noclobber redirect
+# (`set -C; : > file`, an O_EXCL open): the kernel lets exactly one process
+# create it, and it needs no external command and no `flock` (absent on stock
+# macOS). The `.lock` directory is only its container. `mkdir`'s exit status
+# alone is NOT a lock: the uutils `mkdir` shipped by Ubuntu 26.04 can report
+# success to several processes racing to create the same directory.
+# Bounded wait (~2 s, 100 x 20 ms) then a stale-lock takeover so a crashed
+# holder can never wedge a hook.
 # ---------------------------------------------------------------------------
+_rm_lock_try() {
+  # $1 lock dir. Succeeds only for the one process that creates `held`.
+  mkdir "$1" 2>/dev/null || true
+  ( set -C; : > "$1/held" ) 2>/dev/null
+}
+
+_rm_lock_release() {
+  # $1 lock dir. A non-empty directory (another holder already inside) stays.
+  rm -f "$1/held" 2>/dev/null || true
+  rmdir "$1" 2>/dev/null || true
+  return 0
+}
+
 _rm_lock_acquire() {
   # $1 state_file. Echoes the lock dir on success (caller releases it); empty
   # when no lock could be taken (the caller proceeds unlocked — best effort).
   local lockdir="$1.lock"
   local i=0
-  while ! mkdir "$lockdir" 2>/dev/null; do
+  while ! _rm_lock_try "$lockdir"; do
     i=$((i + 1))
     if [ "$i" -ge 100 ]; then
       # Stale lock (holder crashed) or pathological contention: take it over.
-      rmdir "$lockdir" 2>/dev/null || true
-      if mkdir "$lockdir" 2>/dev/null; then
+      _rm_lock_release "$lockdir"
+      if _rm_lock_try "$lockdir"; then
         printf '%s' "$lockdir"
       fi
       return 0
@@ -145,7 +164,7 @@ append_runtime_metrics_entry() {
   fi
   local _rm_rc=0
   _rm_append_runtime_metrics_entry_unlocked "$@" || _rm_rc=$?
-  [ -n "$_rm_lockdir" ] && rmdir "$_rm_lockdir" 2>/dev/null
+  [ -n "$_rm_lockdir" ] && _rm_lock_release "$_rm_lockdir"
   return "$_rm_rc"
 }
 
@@ -312,4 +331,4 @@ EOF
 }
 
 export -f append_runtime_metrics_entry
-export -f _rm_lock_acquire _rm_append_runtime_metrics_entry_unlocked 2>/dev/null || true
+export -f _rm_lock_try _rm_lock_release _rm_lock_acquire _rm_append_runtime_metrics_entry_unlocked 2>/dev/null || true

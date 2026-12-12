@@ -358,10 +358,44 @@ else
 fi
 
 PS=$(newproj); FS=$(mfile "$PS")
-mkdir -p "$FS.lock"
+mkdir -p "$FS.lock"; : > "$FS.lock/held"
 run_ctm "$(payload "$PS" sess-S ticket-evaluator "$MSG_PASS")"
 check "stale lock left by a crashed holder -> taken over after the bounded wait, row written, lock released" \
   "$( [ "$(line_count "$FS")" = 1 ] && [ ! -e "$FS.lock" ] && echo true || echo false)"
+
+# An empty `.lock` directory (left by a version that locked with mkdir alone)
+# holds no `held` file, so it is not a held lock: the hook takes it at once.
+PE=$(newproj); FE=$(mfile "$PE")
+mkdir -p "$FE.lock"
+run_ctm "$(payload "$PE" sess-E ticket-evaluator "$MSG_PASS")"
+check "empty .lock directory without a held file -> used at once, row written, lock released, no WARN" \
+  "$( [ "$(line_count "$FE")" = 1 ] && [ ! -e "$FE.lock" ] \
+      && ! grep -qF 'appending unlocked' <<<"$LAST_STDERR" && echo true || echo false)"
+
+# Exclusion does not rest on mkdir's exit status: the uutils mkdir of Ubuntu
+# 26.04 can report success to several racing processes, and the shim below
+# always reports success (its worst case). With the lock held, the hook must
+# wait for the release instead of counting and appending at once.
+PM=$(newproj); FM=$(mfile "$PM")
+mkdir -p "$(dirname "$FM")" "$FM.lock"; : > "$FM.lock/held"
+MX_BIN=$(mktemp -d "$FIXROOT/mxbin.XXXXXX")
+printf '#!/bin/sh\n"%s" "$@" 2>/dev/null\nexit 0\n' "$(command -v mkdir)" > "$MX_BIN/mkdir"
+chmod +x "$MX_BIN/mkdir"
+MX_OUT=$(mktemp)
+( printf '%s' "$(payload "$PM" sess-M ticket-evaluator "$MSG_PASS")" \
+    | PATH="$MX_BIN:$PATH" env -u SW_CREATE_TICKET_METRICS_MODE bash "$HOOK" >/dev/null 2>"$MX_OUT" ) &
+MX_PID=$!
+sleep 0.5
+MX_EARLY=$(line_count "$FM")
+# Release by removing `held` only: the waiting hook may take the lock at once
+# and then owns the directory, which its own release removes.
+rm -f "$FM.lock/held"
+wait "$MX_PID" || true
+LAST_EXIT_CODE=0; LAST_STDOUT=""; LAST_STDERR="early=$MX_EARLY late=$(line_count "$FM") stderr=$(cat "$MX_OUT")"
+check "held lock + a mkdir that always reports success -> the hook waits for the release, then writes seq 1, lock released" \
+  "$( [ "$MX_EARLY" = 0 ] && [ "$(line_count "$FM")" = 1 ] && [ "$(row_field "$FM" 1 .seq)" = 1 ] \
+      && [ ! -e "$FM.lock" ] && echo true || echo false)"
+rm -f "$MX_OUT"
 
 # A regular file at the lock path can be neither removed by rmdir nor replaced
 # by mkdir: the hook waits the bounded 2 s, then appends unlocked.
