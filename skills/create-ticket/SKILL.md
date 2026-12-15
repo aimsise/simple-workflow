@@ -251,7 +251,7 @@ Every `ERROR:` path is atomic: nothing persists under `product_backlog/` (pre-wr
 | W-4 write failure | `ERROR: create-ticket write failed — partial output quarantined at .simple-workflow/rollback/{parent-slug}-{ts}/ (<reason>)` — counter untouched; re-run with the same inputs is safe |
 | Researcher / planner failure | Report error, stop |
 | Ticket-evaluator failure | Output ticket with "Quality: NOT EVALUATED" |
-| 2 rounds FAIL | Present issues via `AskUserQuestion`. User-confirm to proceed; decline → stop + print ticket path. Non-interactive: stop. Do NOT hang. |
+| FAIL after 2 rounds, no policy file applies (with a policy, `retry_with_feedback` adds revision rounds up to `max_retries`, then stops; see the escalation in [references/agent-spawn-prompts.md](references/agent-spawn-prompts.md)) | Present issues via `AskUserQuestion`. User-confirm to proceed; decline → stop + print ticket path. Non-interactive: stop. Do NOT hang. |
 | Split partial failure | Any sub-ticket FAIL → no tickets written, counter not updated (atomic — `counter + N` is the single write in W-5 after all N PASS) |
 
 ## Subagent Skill-Access Handoff

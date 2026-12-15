@@ -99,6 +99,18 @@ own verdict with no visibility into the others (the firewall in
 return value" — applies unchanged, and no verifier sees a sibling's
 return).
 
+**Under `uc=on` (the default) the same three lenses also run at `thorough`.**
+The Agent-path condition above (`exhaustive` AND `AC_COUNT < 30`) is the
+`uc=off` rule. With `uc=on`, `/impl` Step 15 first takes its ultracode
+dispatch override: when `VERIFICATION_DEPTH` is `thorough` or `exhaustive`
+AND `AC_COUNT < 30`, it runs these three lenses through the eval-panel
+Workflow (`skills/impl/workflows/eval-panel.mjs`) with the same merge rule
+and the same per-verifier `eval-round-{n}-v{i}.md` reports. Because Step 3a's
+`UC-FLOOR` raises every non-S ticket to at least `thorough`, that covers every
+M/L/XL ticket with fewer than 30 ACs. When the Workflow tool is unavailable,
+Step 15 falls back to the Agent path and the rule above applies again. An `S`
+ticket stays `standard` and gets the single invocation described above.
+
 ### Lens directives (field `l`)
 
 Each invocation appends exactly one lens directive so the three runs gather

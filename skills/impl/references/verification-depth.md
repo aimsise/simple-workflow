@@ -44,6 +44,18 @@ by `hooks/lib/parse-state-file.sh::get_risk_tolerance`):
 | L | thorough | thorough | exhaustive |
 | XL / unknown | thorough | exhaustive | exhaustive |
 
+**Ultracode depth floor (`UC-FLOOR`, v8.6.0+)**: the matrix is not the last
+word under `uc=on`, which is the default for `/impl`, `/autopilot` and a
+`/brief chain=on` run. When `uc=on` AND the Size is NOT `S` AND
+`constraints.verification_depth` is NOT `off`, `/impl` Step 3a floors the
+matrix result at `thorough` (`max(tier, thorough)`; a higher tier is never
+lowered). So under the default `uc=on` an M ticket resolves `thorough`, not
+the `standard` the matrix shows, and every row above `S` is at least
+`thorough`. With `uc=off` (or `metric-only`) the matrix applies as written.
+The floor is applied before the criticality / oracle floors, which compose
+with it through the same `max()`. The authoritative rule and its
+`[UC-ORCH-FLOOR]` stderr line are in `skills/impl/SKILL.md` Step 3a.
+
 **Design principle**: the tier rises with change blast-radius (Size) and with
 autonomy (`risk_tolerance`). `aggressive` runs `deny` the human-facing
 `audit-fail` / `ac-eval` / `ship-review` gates (see the 3-tier matrix in
@@ -167,8 +179,8 @@ evaluator_model, evaluator_effort, redteam_budget, domain_set}` that `/impl` Ste
 | Tier | GE `max_rounds` bonus | `/audit` third-pass | Step 15 evaluators | `evidence_floor` (Gate 8 channels MANDATORY) |
 |---|---|---|---|---|
 | `standard` | +0 | conditional (existing T-A..T-E) | 1 (single, current behaviour) | EC-STATIC + the AC's natural channel — this is the TIER floor; the RESOLVED floor is `max(tier, AC-shape)`, so a behavioral-AC ticket floors at `+1-independent` even here (see `### AC-shape evidence-independence floor`) |
-| `thorough` | +3 | forced via `depth=thorough` (trigger T-F) | 1 | + at least 1 INDEPENDENT channel beyond the natural one (EC-ORACLE / EC-DIFFERENTIAL / EC-PROPERTY / EC-RUNTIME) |
-| `exhaustive` | +6 | forced via `depth=exhaustive` (trigger T-F) | 3 (evidence-mode-diverse majority) | >= 2 INDEPENDENT channels (the 3 evidence-mode lenses V1 EC-RUNTIME / V2 EC-DIFFERENTIAL-or-EC-PROPERTY / V3 EC-ORACLE collectively satisfy this) |
+| `thorough` | +3 | forced via `depth=thorough` (trigger T-F) | 1 with `uc=off`; 3 lens-diverse spawns through the eval-panel Workflow with `uc=on` (the default) when `AC_COUNT < 30` and the Workflow tool is available | + at least 1 INDEPENDENT channel beyond the natural one (EC-ORACLE / EC-DIFFERENTIAL / EC-PROPERTY / EC-RUNTIME) |
+| `exhaustive` | +6 | forced via `depth=exhaustive` (trigger T-F) | 3 (evidence-mode-diverse; through the eval-panel Workflow with `uc=on`, the Agent path with `uc=off`) | >= 2 INDEPENDENT channels (the 3 evidence-mode lenses V1 EC-RUNTIME / V2 EC-DIFFERENTIAL-or-EC-PROPERTY / V3 EC-ORACLE collectively satisfy this) |
 
 1. **GE `max_rounds` bonus** — added to the resolved base
    (`constraints.max_total_rounds` or default 9). See "Round-cap precedence".
@@ -178,7 +190,13 @@ evaluator_model, evaluator_effort, redteam_budget, domain_set}` that `/impl` Ste
    reuses existing machinery — it does NOT add a new loop-until-dry pass.
 3. **Step 15 evaluator count** — `exhaustive` activates the high-assurance
    multi-verifier majority (3 evidence-mode-diverse `ac-evaluator` spawns + majority
-   merge). `standard` / `thorough` keep the single evaluator. See
+   merge). `standard` keeps the single evaluator. `thorough` keeps the single
+   evaluator only with `uc=off`: under `uc=on` (the default) `/impl` Step 15
+   dispatches the same three lenses through the eval-panel Workflow for
+   `thorough` and `exhaustive` alike when `AC_COUNT < 30` (an `AC_COUNT >= 30`
+   ticket keeps the partition path). When the Workflow tool is unavailable,
+   Step 15 falls back to the Agent path, where `thorough` is a single
+   evaluator again. The lenses and the merge rule are the same on both paths. See
    [`ac-evaluator-orchestration.md`](ac-evaluator-orchestration.md)
    `## High-assurance multi-verifier branch` for the lenses and merge.
 
@@ -366,9 +384,12 @@ forcing in the partition path; only the 3-lens fan-out is suppressed.
 For a manual `/impl` on a `.simple-workflow/docs/plans/` plan (no ticket, no
 `autopilot-policy.yaml`): Size defaults to `M`, `verification_depth` defaults
 to `auto`, and `risk_tolerance` is unreadable → treated as `conservative`.
-The matrix resolves `M x conservative = standard`, so a manual `/impl` run is
-byte-identical to the pre-v8.1.0 behaviour. Deeper tiers only engage for
-ticketed L/XL work or `aggressive` briefs.
+The matrix resolves `M x conservative = standard`. A manual `/impl` also
+defaults to `uc=on`, so the `UC-FLOOR` raises that `standard` to `thorough`
+(the +3 round bonus, the forced `/audit` third-pass and the eval-panel
+Workflow). Pass `uc=off` for the pre-v8.1.0 behaviour, where the run stays
+`standard` and deeper tiers only engage for ticketed L/XL work or
+`aggressive` briefs.
 
 ## Observability
 

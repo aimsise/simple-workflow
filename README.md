@@ -176,7 +176,7 @@ Wave-parallel execution (`parallel=on`, the default under `chain=on`) spawns eac
 
 ### Auto-`/compact` between autopilot tickets
 
-Long-running `/autopilot` pipelines automatically run `/compact` at the **ticket boundary** so the conversation context does not fill up between tickets. `/compact` is injected via terminal-multiplexer keystroke from `hooks/pre-next-scout-auto-compact.sh` (primary) and `hooks/post-ship-state-auto-compact.sh` (safety net). After compaction `hooks/session-start.sh` re-injects `/autopilot <slug>` and the resume contract picks up the next ticket from `autopilot-state.yaml`.
+Long-running `/autopilot` pipelines automatically run `/compact` at the **ticket boundary** so the conversation context does not fill up between tickets. `/compact` is injected via terminal-multiplexer keystroke from `hooks/post-ship-state-auto-compact.sh` (the de-facto primary: it fires when `/autopilot` writes `steps.ship: completed`, which in practice comes before the next `/scout`, and its `stop_reason` is still recorded as `safety_net`) and `hooks/pre-next-scout-auto-compact.sh` (a dedup-coordinated fallback before the next ticket's `/scout`, originally designed as the primary). After compaction `hooks/session-start.sh` re-injects `/autopilot <slug>` and the resume contract picks up the next ticket from `autopilot-state.yaml`.
 
 - **Default**: ON inside an autopilot run, OFF outside.
 - **Kill switch**: set `SW_AUTO_COMPACT_ON_SHIP_MODE=off` in your environment to disable (preserves the pre-v7 behaviour). `SW_AUTO_COMPACT_ON_SHIP_MODE=metric-only` logs the intent without injecting.
