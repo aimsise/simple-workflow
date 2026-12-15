@@ -135,6 +135,8 @@ Gather evaluation log file paths from the target ticket(s):
 
 Use Glob to find these files. If `autopilot-log.md` does not exist in the ticket directory, skip it (do not error). If no logs are found at all, print "No evaluation logs found for the specified scope." and stop.
 
+**Harness problem log**: if `.simple-workflow/metrics/harness-problems.jsonl` exists (written only by `hooks/harness-problem-log.sh`; schema in `docs/state-schema.md` `## Harness problem log`), read it and print, before the summary, the number of rows per `kind` and the ten most recent rows (`ts`, `agent_type`, `kind`, `what`). These rows describe problems of the run environment, not project patterns: do not pass the file to the tune-analyzer agent and do not write knowledge-base entries from it. Skip silently when the file is absent or empty.
+
 ### Step 3: Spawn tune-analyzer Agent
 
 Invoke the `simple-workflow:tune-analyzer` agent via the Agent tool. The agent owns the fork — the orchestrator does NOT read the evaluation log contents itself; only the file path list and the knowledge base directory are passed across the boundary, and the orchestrator resumes once the agent returns its 5-field envelope.

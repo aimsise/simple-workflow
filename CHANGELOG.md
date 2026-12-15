@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.11.0] — 2026-12-16
+
+**TL;DR.** Subagents can now say when their task or environment is broken, and a hook keeps what they say. Each plugin agent may end its final message with a `## Harness problems` section; the new SubagentStop hook `hooks/harness-problem-log.sh` appends one line per reported problem to `.simple-workflow/metrics/harness-problems.jsonl`, and `/tune` prints the log. It is on by default, never blocks or changes a run, and `SW_HARNESS_PROBLEM_LOG_MODE=off` restores the prior behaviour (nothing recorded). A read-only script, `tools/session-cost.sh`, totals tokens and turns per agent type for one session.
+
+### Added
+
+- Harness problem log. Every agent under `agents/` except `ticket-executor` gains a `## Harness problems` section: when something outside the agent's control is broken (a missing or empty input, a command that fails without saying why, contradictory instructions, a denied access) it ends its final message with `- kind=<kind>; what=<one sentence>` bullets. `hooks/harness-problem-log.sh` (SubagentStop, its own top-level `hooks.json` entry) records up to five bullets per stop in `<root>/.simple-workflow/metrics/harness-problems.jsonl`, skipping a row already present for the same session, agent, kind and text. The section is not a gate: no verdict or retry reads it. Row schema: `docs/state-schema.md` `## Harness problem log`.
+- `SW_HARNESS_PROBLEM_LOG_MODE` (`on` default, `metric-only`, `off`; unknown values resolve to `on` with a WARNING). The hook prints nothing to stdout, emits no `decision` and exits 0 on every path.
+- `/tune` prints the number of logged problems per kind and the ten most recent rows. The rows do not enter the knowledge base.
+- `/create-ticket` prints the bullets its agents reported under a `Harness problems:` line right before the final summary. The generated standalone skill, which has no hooks, carries the same agent section and the same line.
+- `tools/session-cost.sh [--tsv] <session-dir>`: a per-agent-type table of transcripts, model responses, the largest response count of one transcript, input / cache-write / cache-read / output tokens and elapsed seconds, read from the session's transcript files. It writes nothing and prints no prices. The transcript layout is an internal CLI format, so the script counts only what it recognises; agents a workflow script started appear under the one generic type the CLI records for them.
+
+### Changed
+
+- `hooks.json` `SubagentStop` now holds four entries (the two checkpoint guards, the Phase 4 verdict log and the harness problem log).
+
+### Verification
+
+- `tests/test-harness-problem-log.sh` 44 / 44 on bash 5 and on the system bash 3.2 (macOS): recording, section scoping, agent scoping, duplicates, the log root including a worktree whose `.simple-workflow` is a symlink, the kill switch, the fail-open paths (no `jq`, bad stdin, unwritable directory, stale lock), no path on rows or stderr, 8 concurrent stops.
+- `tests/test-session-cost.sh` 15 / 15; `tests/test-create-ticket-metrics.sh` 65 / 65 (new: a trailing `## Harness problems` section does not change the parsed verdict).
+- `tests/test-skill-contracts.sh` 937 / 937 (new: CT-HPL-1 to CT-HPL-3; CT-PARALLEL-SUBSTOP-1 now pins four `SubagentStop` entries); `tests/test-path-consistency.sh` 145 / 145; `tests/run-all.sh` passes on macOS.
+- Not verified: no live run has yet shown an agent writing the section or a real SubagentStop payload carrying it. The main thread and `ticket-executor` cannot report (the hook is not registered on Stop, and the executor's final message is a fixed envelope), and neither can an evaluator spawned with a forced structured output.
+
 ## [11.10.1] — 2026-12-12
 
 **TL;DR.** Fixes lost `runtime_metrics` entries and repeated `seq` values in the Phase 4 verdict log on hosts whose `mkdir` is not exclusive under a race, such as the uutils `mkdir` of Ubuntu 26.04 (now the GitHub `ubuntu-latest` runner, where CI had started failing). Both hook locks are now taken by an `O_EXCL` create of `<file>.lock/held`. Nothing changes for callers or for the files the hooks write.

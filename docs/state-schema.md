@@ -13,9 +13,12 @@ what the hooks depend on, the fields that belong to hooks, the older shapes
 the parsers still accept, and the legacy migration tool. If the two ever
 disagree, `state-file.md` is right and this file is the one to fix.
 
-It also documents one hook-written file that is not a state file:
+It also documents two hook-written files that are not state files:
 `.simple-workflow/metrics/create-ticket.jsonl`, the `/create-ticket` Phase 4
-verdict log (see [Phase 4 verdict log](#phase-4-verdict-log)).
+verdict log (see [Phase 4 verdict log](#phase-4-verdict-log)), and
+`.simple-workflow/metrics/harness-problems.jsonl`, the problems subagents
+report about their task or environment (see
+[Harness problem log](#harness-problem-log)).
 
 ## What the hooks read
 
@@ -243,3 +246,55 @@ cannot be taken over, so until someone removes it every stop waits the full
 2 s and appends unlocked. Readers should skip a line that does not parse as a
 JSON object, as the hook does when it counts.
 Deleting the file starts every count again at 1.
+
+## Harness problem log
+
+`.simple-workflow/metrics/harness-problems.jsonl` records what the plugin's
+subagents report as broken in their task or environment (a missing input, a
+tool that fails without saying why, contradictory instructions, a denied
+access), so that an unattended run leaves a trace a person can read
+afterwards. It is not a state file and no hook reads it.
+
+- **Source.** Every agent file under `agents/` except `ticket-executor.md`
+  carries a `## Harness problems` section telling the agent to end its final
+  message with a section of the same name, one bullet per problem:
+  `- kind=<kind>; what=<one sentence>`. `ticket-executor` is left out because
+  its final message is a fixed envelope the main loop parses.
+- **Writer.** Only `hooks/harness-problem-log.sh`, a SubagentStop hook
+  registered as its own top-level entry, appends to it. It reads the section
+  from the payload's `last_assistant_message`; a stop whose `agent_type` does
+  not name one of this plugin's agent files is ignored, and so is the main
+  thread (the hook is not registered on Stop). The agents, the orchestrator
+  and the skills must not write the file.
+- **Not a gate.** A missing or malformed section records nothing. Nothing else
+  parses the section, and no verdict, gate or retry depends on it. It is
+  separate from `manual_bash_fallbacks[].reason` in `autopilot-state.yaml`,
+  which records why the orchestrator ran a recovery command and whose
+  forbidden-rationale check does not apply here.
+- **Location.** `<root>/.simple-workflow/metrics/harness-problems.jsonl`, with
+  `<root>` resolved exactly as for the Phase 4 verdict log above.
+- **Kill switch.** `SW_HARNESS_PROBLEM_LOG_MODE` (`on` by default,
+  `metric-only`, `off`; unknown values resolve to `on`), documented in
+  `CLAUDE.md` under `### Runtime env knobs`.
+- **Reader.** `/tune` prints a count by `kind` and the most recent rows.
+
+Each line is one JSON object, serialised by `jq`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `ts` | string | UTC time of the stop, `YYYY-MM-DDTHH:MM:SSZ` |
+| `event` | string | always `harness_problem` |
+| `session_id` | string or null | the session the subagent ran in |
+| `agent_id` | string or null | the subagent's id |
+| `agent_type` | string | the agent name, `simple-workflow:` prefix stripped |
+| `kind` | string | `missing-input`, `tool-failure`, `contradictory-instruction`, `permission-denied`, `environment` or `other` (any other value the agent wrote is recorded as `other`) |
+| `what` | string | the agent's sentence, cut to 200 characters, control characters dropped, an absolute home path prefix replaced by `~` |
+| `plugin_version` | string or null | `version` of `.claude-plugin/plugin.json` |
+
+At most five bullets are recorded per stop. A row whose `session_id`,
+`agent_id`, `kind` and `what` all equal an existing row is not appended again
+(a subagent can stop twice with the same final message). `what` is free text
+written by a model: the agent is told never to put a secret value or file
+contents in it, and the hook removes home path prefixes, but the file should
+be treated as unreviewed text. The hook records no `cwd`, no transcript path
+and nothing else from the message.

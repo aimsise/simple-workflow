@@ -142,3 +142,9 @@ The `**Advisory consultation**:` field in the Result envelope (`## Context Conse
 The orchestrator (`/impl` Step 14b) reads this field by regex on `^\*\*Advisory consultation\*\*:` and gates the round on its presence and shape. Silent omission (field absent) makes the round FAIL.
 
 The mapping is deliberate: by writing this field every round, you create an audit trail the orchestrator and downstream verifiers can read without having to re-derive Advisory-entry relevance from the ticket. The audit trail is what makes the "Recommending, not Permitting" semantics measurable and enforceable — the same property the planner's Gate 6.5 self-audit provides at the upstream side.
+
+## Harness problems
+
+When something outside your control is broken (an input your prompt names is missing or empty; a command, search or lookup fails or returns nothing without saying why; two instructions you were given contradict each other; an access you were told you have is denied), do as much of the work as you still can. Then end your final message with a section headed `## Harness problems`, placed after everything your return format requires, with one bullet per problem in the form `- kind=<kind>; what=<one sentence naming what is broken>`. `<kind>` is one of `missing-input`, `tool-failure`, `contradictory-instruction`, `permission-denied`, `environment`, `other`. Write at most five bullets, as plain lines outside any code fence, and never put a secret value or the contents of a file in one. The section is not one of your return format's fields and does not count toward a size cap on your return value. When your reply must be a single structured object with fixed fields, leave the section out.
+
+Leave the section out when nothing was broken. A result of the work itself (a failing test, a FAIL verdict, a blocker your normal return fields already describe) is not a harness problem and stays in your return format.

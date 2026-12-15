@@ -206,6 +206,8 @@ verdict_case PASS "mixed-case token ('**Status**: Pass'), stored upper-cased" $'
 verdict_case PASS "lower-case key and token ('**status**: pass')" $'## Result\n**status**: pass'
 verdict_case PASS "backticked token ('**Status**: \`PASS\`')" $'## Result\n**Status**: `PASS`'
 verdict_case UNKNOWN "backticked unfilled template ('**Status**: \`PASS\` | \`FAIL\`')" $'## Result\n**Status**: `PASS` | `FAIL`'
+verdict_case PASS "a trailing '## Harness problems' section (hooks/harness-problem-log.sh) does not change the verdict" \
+  $'## Result\n**Status**: PASS\n**Issues**: none\n\n## Harness problems\n- kind=tool-failure; what=the lookup printed Status: FAIL and nothing else'
 
 # ---- non-matching agents -----------------------------------------------------
 echo "--- non-matching agent_type -> silent no-op ---"
