@@ -11,7 +11,9 @@
 #   - kind=<kind>; what=<one sentence>
 #
 # when it met such a problem. This hook reads that section from the payload's
-# `last_assistant_message` and appends one JSON line per bullet to
+# `last_assistant_message` (or, when the CLI sends none, from the last report
+# in the subagent's own transcript, `agent_transcript_path`) and appends one
+# JSON line per bullet to
 #
 #   <root>/.simple-workflow/metrics/harness-problems.jsonl
 #
@@ -46,8 +48,8 @@
 # Recorded: ts, event, session_id, agent_id, agent_type, kind, what,
 # plugin_version. `what` is cut to 200 characters, control characters are
 # dropped, and an absolute home directory prefix (the macOS and the Linux
-# form) is replaced by `~`. NOT recorded: cwd, transcript paths, the rest of the
-# message. The hook's stderr lines carry no path and no `what` text.
+# form) is replaced by `~`. NOT recorded: cwd, transcript paths (the subagent's
+# transcript may be read, its path is never written), the rest of the message. The hook's stderr lines carry no path and no `what` text.
 #
 # Duplicates: a subagent can stop twice with the same final message (a sibling
 # hook blocked the first stop). A row whose session_id, agent_id, kind and
@@ -106,6 +108,32 @@ esac
 
 # --- section ------------------------------------------------------------------
 LAST_MSG=$(printf '%s' "$INPUT" | jq -r '.last_assistant_message | if type == "string" then . else "" end' 2>/dev/null | tr -d '\000' || true)
+
+# A CLI whose subagents hand their report back through a tool call sends no
+# `last_assistant_message` on SubagentStop (observed on CLI 2.1.347). The
+# report is then the `message` argument of the last tool call in the
+# subagent's own transcript, so read it from the tail of that file. The
+# transcript layout is an internal CLI format: take the last assistant block
+# that is either text or a tool call with a string `message` argument, and
+# treat anything unreadable as "no report".
+if [ -z "$LAST_MSG" ]; then
+  AGENT_TRANSCRIPT=$(_hpl_jq_str '.agent_transcript_path')
+  case "$AGENT_TRANSCRIPT" in
+    /*)
+      if [ -f "$AGENT_TRANSCRIPT" ] && [ -r "$AGENT_TRANSCRIPT" ]; then
+        LAST_MSG=$(tail -n 200 "$AGENT_TRANSCRIPT" 2>/dev/null | jq -R -r -s '
+          [split("\n")[] | (fromjson? // empty)
+           | select(type == "object" and .type == "assistant")
+           | (.message.content | if type == "array" then .[] else empty end)
+           | select(type == "object")
+           | if .type == "text" and (.text | type) == "string" then .text
+             elif .type == "tool_use" and (.input | type) == "object" and (.input.message | type) == "string" then .input.message
+             else empty end]
+          | last // ""' 2>/dev/null | tr -d '\000' || true)
+      fi
+      ;;
+  esac
+fi
 [ -n "$LAST_MSG" ] || exit 0
 
 # Prints one `kind<TAB>what` line per recorded bullet of the last section.

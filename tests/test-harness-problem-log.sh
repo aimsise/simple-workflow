@@ -11,7 +11,8 @@
 # home-path replacement, the five-bullet cap), section scoping (no section,
 # the LAST section wins, a following heading ends it, bullets outside the
 # section, fenced lines skipped unless nothing unfenced was found, case and
-# heading level, CRLF, placeholder / none bullets), agent scoping (namespaced
+# heading level, CRLF, placeholder / none bullets), the transcript fallback for
+# a payload without last_assistant_message, agent scoping (namespaced
 # and bare plugin agents, a foreign agent, an absent or path-like agent_type),
 # duplicates (the same stop twice, a different agent_id), the log root, the
 # kill-switch tri-state plus an unknown value, the fail-open paths (jq absent,
@@ -148,6 +149,40 @@ check "CRLF handled; none / placeholder / empty / malformed bullets skipped" "$(
 P8=$(newproj)
 run_hpl "$(payload "$P8" sess-8 implementer $'## Harness problems\n- kind=other; what=none')"
 check "a section with nothing recordable -> no file" "$(cond [ ! -e "$P8/.simple-workflow" ])"
+
+# ---- report handed back through a tool call ----------------------------------
+# Some CLI releases send no last_assistant_message on SubagentStop: the report
+# is the `message` argument of the subagent's last tool call, in its transcript.
+echo "--- transcript fallback ---"
+# tpayload <cwd> <session_id> <agent_type> <transcript-path>: no last_assistant_message.
+tpayload() {
+  jq -n --arg cwd "$1" --arg sid "$2" --arg at "$3" --arg tp "$4" \
+    '{session_id: $sid, cwd: $cwd, hook_event_name: "SubagentStop", stop_hook_active: false,
+      agent_id: "agent-t", agent_type: $at, agent_transcript_path: $tp}'
+}
+PT=$(newproj); FT=$(lfile "$PT"); TR="$PT/agent-t.jsonl"
+{
+  jq -c -n '{type: "assistant", message: {content: [{type: "text", text: "## Harness problems\n- kind=other; what=an earlier text block"}]}}'
+  echo 'not json'
+  jq -c -n --arg m "$SEC" '{type: "assistant", message: {content: [{type: "thinking"}, {type: "tool_use", name: "Handback", input: {message: $m}}]}}'
+  jq -c -n '{type: "user", message: {content: "ok"}}'
+} > "$TR"
+run_hpl "$(tpayload "$PT" sess-t implementer "$TR")"
+check "no last_assistant_message: the last tool-call message in the agent transcript is read" "$([ "$(line_count "$FT")" = "2" ] && [ "$(row_field "$FT" 1 '.kind')" = "missing-input" ] && echo true || echo false)"
+check "the transcript path is not written into a row" "$(cond [ "$(grep -cF "$TR" "$FT" || true)" = "0" ])"
+PT2=$(newproj); TR2="$PT2/agent-t.jsonl"
+jq -c -n '{type: "assistant", message: {content: [{type: "text", text: "## Harness problems\n- kind=environment; what=final text block"}]}}' > "$TR2"
+run_hpl "$(tpayload "$PT2" sess-t2 implementer "$TR2")"
+check "no last_assistant_message: a final text block in the transcript is read" "$(cond [ "$(row_field "$(lfile "$PT2")" 1 '.what')" = "final text block" ])"
+PT3=$(newproj)
+run_hpl "$(tpayload "$PT3" sess-t3 implementer "$PT3/missing.jsonl")"
+check "a missing transcript -> nothing written, silent" "$([ ! -e "$PT3/.simple-workflow" ] && [ -z "$LAST_STDERR" ] && echo true || echo false)"
+run_hpl "$(tpayload "$PT3" sess-t3 implementer "relative/agent.jsonl")"
+check "a relative transcript path is not read" "$([ ! -e "$PT3/.simple-workflow" ] && [ -z "$LAST_STDERR" ] && echo true || echo false)"
+PT4=$(newproj); TR4="$PT4/agent-t.jsonl"
+jq -c -n '{type: "assistant", message: {content: [{type: "tool_use", name: "Handback", input: {message: "## Harness problems\n- kind=other; what=from the transcript"}}]}}' > "$TR4"
+run_hpl "$(payload "$PT4" sess-t4 implementer "$SEC" | jq --arg tp "$TR4" '.agent_transcript_path = $tp')"
+check "a present last_assistant_message wins over the transcript" "$(cond [ "$(row_field "$(lfile "$PT4")" 1 '.kind')" = "missing-input" ])"
 
 # ---- agent scoping ----------------------------------------------------------
 echo "--- agent scoping ---"

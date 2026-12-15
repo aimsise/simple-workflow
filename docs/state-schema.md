@@ -262,7 +262,11 @@ afterwards. It is not a state file and no hook reads it.
   its final message is a fixed envelope the main loop parses.
 - **Writer.** Only `hooks/harness-problem-log.sh`, a SubagentStop hook
   registered as its own top-level entry, appends to it. It reads the section
-  from the payload's `last_assistant_message`; a stop whose `agent_type` does
+  from the payload's `last_assistant_message`; when the CLI sends none (a CLI
+  whose subagents hand their report back through a tool call, observed on
+  2.1.347), it reads the last report from the tail of the subagent's own
+  transcript (`agent_transcript_path`), whose layout is an internal CLI
+  format, and records nothing when that cannot be read; a stop whose `agent_type` does
   not name one of this plugin's agent files is ignored, and so is the main
   thread (the hook is not registered on Stop). The agents, the orchestrator
   and the skills must not write the file.
