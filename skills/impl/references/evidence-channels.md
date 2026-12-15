@@ -175,7 +175,7 @@ test that re-measures with the code's own rounded output, is NOT independent (it
 counts. A black-box CLI assertion is already `EC-RUNTIME`; a parser round-trip is
 already `EC-PROPERTY`; a reference-library cross-check is already `EC-ORACLE` or
 `EC-DIFFERENTIAL`. Gate 8 therefore demands NO extra channel beyond the AC's natural
-evidence at the `standard` evidence floor — this is what keeps a routine S/M ticket
+evidence at the `standard` evidence floor — this is what keeps a routine `standard`-tier ticket
 byte-identical to pre-v8.3.0. Additional independent channels are mandated only by the
 resolved `evidence_floor` at the `thorough` (+1 independent channel) and `exhaustive`
 (>=2 independent channels) tiers; the floor only RAISES the channel count, never lowers

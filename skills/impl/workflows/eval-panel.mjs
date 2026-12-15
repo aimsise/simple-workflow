@@ -1,10 +1,11 @@
 // PRODUCT-Workflow: high-assurance multi-verifier eval panel for /impl Step 15.
 //
 // This is the PRODUCT-Workflow (the committed script the shipped /impl Step 15
-// invokes at runtime when uc=on AND verification_depth is thorough or exhaustive
-// AND AC_COUNT < 30; v8.6.0 widened the gate from exhaustive-only so non-S
-// (M/L/XL) tickets use it; the evaluator model / effort arrive resolved in
-// args.evaluator_model / args.evaluator_effort from /impl Step 3a). It is
+// invokes at runtime when the multi-verifier tier applies (verification_depth is
+// thorough or exhaustive) AND AC_COUNT < 30; v8.6.0 widened the gate from
+// exhaustive-only, and v12.0.0 retired the uc= switch that gated it; the
+// evaluator model / effort arrive resolved in args.evaluator_model /
+// args.evaluator_effort from /impl Step 3a). It is
 // DISTINCT from any DEV-Workflow (a meta-layer Workflow used to BUILD this
 // feature, where agents edit tracked files). This file is product runtime code.
 //
@@ -35,7 +36,7 @@
 export const meta = {
   name: "eval-panel",
   description:
-    "High-assurance 3-lens ac-evaluator fan-out over one rubric and one git diff, merged per AC by the deterministic refute-then-synthesize rule (mirrors skills/impl/references/ac-evaluator-orchestration.md). Invoked by /impl Step 15 when uc=on and verification_depth is thorough or exhaustive; persists three eval-round-{n}-v{i}.md reports and returns the merged typed verdict for Step 16.",
+    "High-assurance 3-lens ac-evaluator fan-out over one rubric and one git diff, merged per AC by the deterministic refute-then-synthesize rule (mirrors skills/impl/references/ac-evaluator-orchestration.md). Invoked by /impl Step 15 when verification_depth is thorough or exhaustive and the Workflow tool is available; persists three eval-round-{n}-v{i}.md reports and returns the merged typed verdict for Step 16.",
   phases: ["evaluate"],
 };
 

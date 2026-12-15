@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [12.0.0] — 2026-12-22
+
+**TL;DR.** The `uc=` argument is retired. What it switched on is now the default shape of verification: the M row of the verification-depth matrix is `thorough` in every column, and the `thorough` and `exhaustive` tiers run the three-lens multi-verifier, through the Workflow tool when it is offered and through ordinary subagents otherwise. A default run verifies exactly as a v11 run with the default `uc=on` did. To lower the cost, set `verification_depth: standard` in the brief's policy, or set `SW_THOROUGH_MULTI_VERIFIER=off` to keep `thorough` with a single evaluator. A new read-only tool, `tools/eval-panel-yield.sh`, counts the FAILs the panel catches beyond a single lens, so the panel can be narrowed on evidence rather than impression. This release also fixes `parallel=off` being dropped between `/brief` and `/autopilot`, and settles what `/impl` does when the AC evaluation fails on the final round.
+
+### BREAKING CHANGES
+
+- `uc=on|off|metric-only` is retired on `/brief`, `/autopilot` and `/impl`. A `uc=` token is stripped with `WARNING: uc= is retired (v12.0.0) and ignored; to lower verification cost set constraints.verification_depth in autopilot-policy.yaml or SW_THOROUGH_MULTI_VERIFIER=off` and changes nothing else. Migration: replace `uc=off` with `SW_THOROUGH_MULTI_VERIFIER=off` (a single evaluator at `thorough`) and, to also return M tickets to `standard` (no +3 round bonus, no forced `/audit` third pass), with `constraints.verification_depth: standard` in the brief's `autopilot-policy.yaml`. `uc=metric-only` has no replacement.
+- A `constraints.verification_depth: standard` set explicitly in the policy is now honoured for M, L and XL tickets. Under v11's default `uc=on` the depth floor raised it to `thorough`. Migration: set `thorough` to keep the v11 result.
+- `autopilot-state.yaml` no longer carries `ultracode_mode:`. A run started before v12.0.0 resumes with the field ignored, so a run started with `uc=off` resumes with the multi-verifier on. Set `SW_THOROUGH_MULTI_VERIFIER=off` before resuming to keep a single evaluator at `thorough`.
+- The stderr markers `[UC-ORCH-MODE]`, `[UC-ORCH-FLOOR]` and `[UC-ORCH] would dispatch ...` are gone. The Workflow-unavailable line is now `[MULTI-VERIFIER] workflow-unavailable: falling back to the Agent path`.
+
+### Added
+
+- `SW_THOROUGH_MULTI_VERIFIER` (default `on`). `off` runs a single evaluator at `thorough`; `exhaustive` keeps three lenses, and the tier's other effects are unchanged. An unknown value resolves to `on` with a `[MULTI-VERIFIER] WARNING`, so a typo never lowers verification. `/impl` reads it once at Step 3a; nothing is forwarded between skills.
+- `tools/eval-panel-yield.sh <dir>...`: reads the per-lens reports `eval-round-{n}-v{i}.md`, rebuilds the panel's per-AC merge (`--merge refute|majority`) and reports the merged FAILs on ACs that V1 rendered PASS (split into V2 only, V3 only and V2+V3), counting those on which V1 was silent or its report invalid separately, the lone FAILs the merge refuted, FAIL-CRITICAL rounds, and a breakdown by ticket Size; `--tsv` prints one row per AC verdict. It writes nothing and is never run automatically. V1 stands in for a single evaluator, so the panel-only count is an upper bound on the panel's yield.
+
+### Changed
+
+- Verification-depth matrix: the M row is `thorough | thorough | thorough` (was `standard | standard | thorough`, which the v11 `uc=on` default raised to `thorough` from outside the matrix).
+- When the Workflow tool is unavailable, `thorough` keeps the three lenses through the Agent-tool multi-verifier branch; v11 fell back to a single evaluator there. The Agent branch, the orchestration reference and the evaluator's lens section now describe the multi-verifier as running at `thorough` and `exhaustive`.
+- `/brief`, `/autopilot` and `ticket-executor` no longer pass `uc=` to the next stage, and `ticket-executor` takes no `uc` field.
+
+### Fixed
+
+- `/brief chain=on parallel=off` (and `uc=off`, now retired) was silently dropped before `/autopilot`: every hop omitted the token for `off`, and the next stage resolved a missing token to `on`. `/brief` now always forwards `parallel=`, `off` included; the `SW_PARALLEL_TICKETS_MODE` override still wins.
+- `/impl`: an AC evaluation FAIL on the final round now goes to Phase 3 with the failures noted, without another round or `/audit`, as Step 18 already did for an audit FAIL. An `ac_eval_fail` policy retry cannot add rounds past `max_rounds`. `next_action: proceed-to-phase-3` is recorded for this case.
+- Documentation: `/create-ticket` states that the 2-round limit applies before the policy lookup and that `retry_with_feedback` adds revision rounds up to `max_retries` (default 3), and that the brief-parent policy file is the one that applies at Phase 4. The README, ARCHITECTURE and `/autopilot` describe `post-ship-state-auto-compact.sh` as the auto-compact path that normally fires and `pre-next-scout-auto-compact.sh` as its fallback.
+
+### Verification
+
+- `tests/run-all.sh` passes on macOS: 2667 passed, 0 failed (the level-1 integration suite skipped: `RUN_LEVEL1_TESTS` unset).
+- `tests/test-skill-contracts.sh` 938 / 938. Cat UC-ORCH (CT-UC-ORCH-1 to 5) is re-pointed as Cat MULTI-VERIFIER (CT-MV-1 to 5): the retirement at every hop, the surviving eval-panel Workflow, the M row, `MULTI_VERIFY` with its knob and the Agent fallback, and the aggregator. Reverting the M row, re-adding a `uc={UC_ORCH}` forward, or mapping an unknown knob value to `off` each fails one of them.
+- `tests/test-eval-panel-yield.sh` 34 / 34 (new), also with the tool run by bash 3.2. Its differential check runs the committed `eval-panel.mjs` with stub agents over all 27 verdict combinations of three valid lenses and the 9 combinations each with V1 or V3 invalid (42 rendered verdicts), in both merge modes, and requires the tool's rebuilt merge to match; weakening the tool's refutation rule fails it.
+- `tests/test-path-consistency.sh` 145 / 145.
+- The generated standalone skill is unchanged apart from its source version and commit lines.
+- Live runs: the seven headless runs recorded under 11.11.0 ran on that branch merged with this one, so the default path of this release (the retired `uc=`, the three-lens evaluation of an M ticket) ran end to end there. Not verified: `SW_THOROUGH_MULTI_VERIFIER=off` has not been run live (checked statically: the environment probe line, the Step 3a resolution text and CT-MV-4), and `tools/eval-panel-yield.sh` has not been run on real evaluator reports.
+
 ## [11.12.0] — 2026-12-20
 
 **TL;DR.** A `/create-ticket` retry now resumes the planner that wrote the draft instead of starting a new one, and every round's evaluator is a new agent. The planner keeps its brief, its investigation and its draft, so the retry message carries only the evaluator's feedback; an evaluator never grades a revision while it still holds its earlier verdict.

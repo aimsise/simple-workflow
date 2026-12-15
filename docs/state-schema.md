@@ -31,8 +31,7 @@ report about their task or environment (see
 
 `runtime_metrics` is written by hooks rather than read (see
 [Hook-owned fields](#hook-owned-fields)). Everything else a run records —
-`total_tickets`, `ticket_mapping`, `execution_mode`, `ultracode_mode`,
-`invocation_method`, and the per-ticket `pr_url` / `branch` / `head_sha` /
+`total_tickets`, `ticket_mapping`, `execution_mode`, `invocation_method`, and the per-ticket `pr_url` / `branch` / `head_sha` /
 `failure_reason` transcribed on the wave-parallel path — is orchestrator state
 that no hook consumes.
 
