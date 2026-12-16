@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [11.11.0] — 2026-12-16
+## [11.11.0] — 2026-12-17
 
 **TL;DR.** Subagents can now say when their task or environment is broken, and a hook keeps what they say. Each plugin agent may end its final message with a `## Harness problems` section; the new SubagentStop hook `hooks/harness-problem-log.sh` appends one line per reported problem to `.simple-workflow/metrics/harness-problems.jsonl`, and `/tune` prints the log. It is on by default, never blocks or changes a run, and `SW_HARNESS_PROBLEM_LOG_MODE=off` restores the prior behaviour (nothing recorded). A read-only script, `tools/session-cost.sh`, totals tokens and turns per agent type for one session.
 
@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tests/test-harness-problem-log.sh` 50 / 50 on bash 5 and on the system bash 3.2 (macOS): recording, section scoping, agent scoping, duplicates, the log root including a worktree whose `.simple-workflow` is a symlink, the transcript fallback for a payload without `last_assistant_message`, the kill switch, the fail-open paths (no `jq`, bad stdin, unwritable directory, stale lock), no path on rows or stderr, 8 concurrent stops.
 - `tests/test-session-cost.sh` 15 / 15; `tests/test-create-ticket-metrics.sh` 71 / 71 (new: a trailing `## Harness problems` section does not change the parsed verdict; the transcript fallback).
 - `tests/test-skill-contracts.sh` 937 / 937 (new: CT-HPL-1 to CT-HPL-3; CT-PARALLEL-SUBSTOP-1 now pins four `SubagentStop` entries); `tests/test-path-consistency.sh` 145 / 145; `tests/run-all.sh` passes on macOS.
-- Live check (CLI 2.1.347, headless, plugin loaded from a directory): a `researcher` given a prompt naming a file that does not exist ended its report with the section. The SubagentStop payload carried no `last_assistant_message` (the report was the argument of the subagent's last tool call), which is why the hook falls back to the subagent's transcript; run on that transcript, the hook recorded the row. An end-to-end run in which the installed hook itself writes the row is still owed.
+- Live runs (CLI 2.1.347, headless, auto permission mode, plugin loaded from a directory; run on this branch merged with the unreleased `uc=` retirement branch, so the rows carry that branch's version): five end-to-end runs of one small brief with `chain=on`. The first four each stopped at one of the defects listed under `### Fixed`; the fifth, on the default wave-parallel path, completed brief, ticket, investigation, plan, implementation, three-lens evaluation, audit, ship and `/tune` with one ticket shipped locally (no remote). In that run the installed hooks wrote the rows themselves: one `ticket_eval` row with verdict `PASS` (an earlier run recorded `FAIL` then `PASS`, none `UNKNOWN`) and nine `harness_problem` rows, eight of them the refused Write described above. `tools/session-cost.sh` read the session's 19 transcripts.
 - Limits: the main thread and `ticket-executor` cannot report (the hook is not registered on Stop, and the executor's final message is a fixed envelope), and neither can an evaluator spawned with a forced structured output.
 
 ## [11.10.1] — 2026-12-12
