@@ -599,6 +599,7 @@ This contract is load-bearing: the orchestrator relies on it to avoid redundant 
 - The save path MUST be the caller-specified path when provided. If the caller omits a path, you MUST save to `.simple-workflow/docs/eval-round/{topic}-eval-report.md` (derive `{topic}` from the subject of the evaluation).
 - The **Output** field in the return value MUST be non-empty and MUST contain the path that was actually written. An empty Output is a contract violation, not a signal for "caller should retry to persist".
 - If the Write call fails (permission denied, disk full, invalid path, etc.), you MUST return **Status**: FAIL-CRITICAL and **Output**: ERROR-WRITE-FAILED, with the underlying error surfaced in **Issues**. Never return an empty Output to signal "I did not save".
+- **Exception, isolation refusal**: when the Write tool refuses the caller's path with a message that this agent is isolated in a worktree (the path resolves outside that worktree), this is NOT a write failure. Keep the Status your evaluation reached, set **Output** to the caller's path, and append the complete report at the end of your reply under the heading `## Report body (not saved)`; the caller saves it unchanged at that path. Do not save to another path.
 - Callers MUST NOT re-invoke this agent solely to persist the report (i.e.,
   with no IN_PROGRESS context). Since the first call is contractually
   idempotent on persistence (it always writes before returning), a second

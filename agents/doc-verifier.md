@@ -149,6 +149,8 @@ path actually written; on write failure return **Status**: FAIL-CRITICAL and **O
 ERROR-WRITE-FAILED with the error in **Issues**. The Write completes before you return —
 never return first and save later.
 
+**Exception, isolation refusal**: when the Write tool refuses the caller's path with a message that this agent is isolated in a worktree (the path resolves outside that worktree), this is NOT a write failure. Keep the Status your evaluation reached, set **Output** to the caller's path, and append the complete report at the end of your reply under the heading `## Report body (not saved)`; the caller saves it unchanged at that path. Do not save to another path.
+
 ## Context Conservation Protocol
 
 - All detailed analysis MUST be written to the report file.
