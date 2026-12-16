@@ -187,9 +187,13 @@ data, and the hook's stderr lines carry none either.
 
 ### How the verdict is read
 
-The hook reads only the payload's `last_assistant_message`, never
-`agent_transcript_path` (which is written asynchronously and can lag the
-stop).
+The hook reads the payload's `last_assistant_message`. When the payload
+carries none (a CLI whose subagents hand their report back through a tool
+call sends none; observed on CLI 2.1.347), it reads the report from the tail
+of `agent_transcript_path` instead: the last assistant block that is text or
+a tool call with a string `message` argument. That file is written
+asynchronously and its layout is an internal CLI format, so it is only this
+fallback; anything unreadable there records `UNKNOWN`.
 
 - **A Status line** is `Status: <V>` with `V` one of `PASS`, `FAIL` or
   `ERROR`, matched case-insensitively and recorded upper-cased. `*` and

@@ -21,13 +21,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `hooks.json` `SubagentStop` now holds four entries (the two checkpoint guards, the Phase 4 verdict log and the harness problem log).
 
+### Fixed
+
+- `/investigate` and `/test` load again under auto permission mode. Both run with `context: fork`, so the CLI checks their embedded shell lines before the skill loads, and on CLI 2.1.347 that check refuses a `( ... )` group, a `sed` stage and any path outside the working directory: every `/scout` stopped at `/investigate` with `Shell command permission check failed`. The `Available user skills` / `Available MCP servers` lines of these two skills now list the project-level entries only (`.claude/skills/`, `.mcp.json`), separated by spaces. A user-level skill or MCP server is no longer named in these two lists; the other skills' lists are unchanged.
+- `hooks/create-ticket-metrics.sh` recorded `UNKNOWN` for every verdict on a CLI that sends no `last_assistant_message` on SubagentStop (CLI 2.1.347). It now reads the report from the tail of the subagent's transcript in that case.
+- `agents/decomposer.md` stated two return-size limits (800 and 500 tokens); it now states 500 in both places.
+- `agents/ticket-evaluator.md` says that the evaluation report file is something the caller asked for, so a general instruction not to create report files does not apply to it. The evaluator reported this conflict in every live run.
+
 ### Verification
 
 - `tests/test-harness-problem-log.sh` 50 / 50 on bash 5 and on the system bash 3.2 (macOS): recording, section scoping, agent scoping, duplicates, the log root including a worktree whose `.simple-workflow` is a symlink, the transcript fallback for a payload without `last_assistant_message`, the kill switch, the fail-open paths (no `jq`, bad stdin, unwritable directory, stale lock), no path on rows or stderr, 8 concurrent stops.
-- `tests/test-session-cost.sh` 15 / 15; `tests/test-create-ticket-metrics.sh` 65 / 65 (new: a trailing `## Harness problems` section does not change the parsed verdict).
+- `tests/test-session-cost.sh` 15 / 15; `tests/test-create-ticket-metrics.sh` 71 / 71 (new: a trailing `## Harness problems` section does not change the parsed verdict; the transcript fallback).
 - `tests/test-skill-contracts.sh` 937 / 937 (new: CT-HPL-1 to CT-HPL-3; CT-PARALLEL-SUBSTOP-1 now pins four `SubagentStop` entries); `tests/test-path-consistency.sh` 145 / 145; `tests/run-all.sh` passes on macOS.
 - Live check (CLI 2.1.347, headless, plugin loaded from a directory): a `researcher` given a prompt naming a file that does not exist ended its report with the section. The SubagentStop payload carried no `last_assistant_message` (the report was the argument of the subagent's last tool call), which is why the hook falls back to the subagent's transcript; run on that transcript, the hook recorded the row. An end-to-end run in which the installed hook itself writes the row is still owed.
-- Known and not changed here: `hooks/create-ticket-metrics.sh` reads only `last_assistant_message`, so on such a CLI it records `UNKNOWN` for every verdict.
 - Limits: the main thread and `ticket-executor` cannot report (the hook is not registered on Stop, and the executor's final message is a fixed envelope), and neither can an evaluator spawned with a forced structured output.
 
 ## [11.10.1] — 2026-12-12

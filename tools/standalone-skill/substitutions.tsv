@@ -197,7 +197,7 @@ Use Grep/Glob to find relevant code, then Read to understand it	Use the search t
  — including the REQUIRED `\*\*Advisory consultation\*\*:` field —		references/agents/researcher.md
 approaching your `maxTurns` ceiling	approaching your turn budget	references/agents/researcher.md
 Do NOT write files\. Do NOT invoke Write/Edit\.	Do NOT write files. Do NOT invoke the file-write or file-edit tool.	references/agents/decomposer.md
-Return a structured summary under 800 tokens\.	Return a structured summary under `400 + 120 x N` tokens, N being the `Max tickets:` value of your spawn prompt (`## Ticket cap and overflow`).	references/agents/decomposer.md
+Return a structured summary under 500 tokens\.	Return a structured summary under `400 + 120 x N` tokens, N being the `Max tickets:` value of your spawn prompt (`## Ticket cap and overflow`).	references/agents/decomposer.md
 structured summary under 500 tokens\. The `## Result` block	structured summary under `400 + 120 x N` tokens. The `## Result` block	references/agents/decomposer.md
 the 500-token (budget|cap)	the `400 + 120 x N`-token \1	references/agents/decomposer.md
 ^- NEVER output more than 8 tickets\..*$	- NEVER output more tickets than the `Max tickets:` value N of your spawn prompt (20 when the line is absent). If the provided context requires more, return `Status: partial` with the most critical N and list every dropped work unit under `**Overflow**:` (`## Ticket cap and overflow`).	references/agents/decomposer.md

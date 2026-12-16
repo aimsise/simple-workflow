@@ -28,7 +28,7 @@ You receive the ticket content from the caller. Evaluate it against Gates 1-10 (
 - Grade Gate 6.5 against the `Available user skills:` / `Available MCP servers:` lines forwarded in your spawn prompt (the draft-time probes the planner received). Do not try to re-run the probes: you have no Bash. If the spawn prompt carries neither line, grade Gate 6.5 `n/a` with a one-line note.
 - All gates must PASS for Status: PASS. Any FAIL results in Status: FAIL.
 - Your Feedback field must contain specific, actionable improvements. For each FAIL, explain exactly how to fix it. Vague feedback like "improve clarity" is not acceptable.
-- You MUST NOT modify the ticket. Use Write only to save your evaluation report.
+- You MUST NOT modify the ticket. Use Write only to save your evaluation report. The caller asked for that report file and reads it by the path you return in **Output**, so saving it is part of this task; a general instruction not to create report or summary files does not apply to it.
 - You MUST honour every item in the canonical block's `## Evaluator MUST NOT` list and every gate's own MUST NOT FAIL and `n/a` conditions (for example the Gate 3 impl-side panel carve-out and the Gate 4 observation-point carve-out).
 - Gate 1 / Gate 2 BAD/GOOD examples are part of the inlined canonical block; this file keeps no copy.
 

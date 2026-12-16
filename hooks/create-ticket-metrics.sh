@@ -70,8 +70,13 @@
 # In each pass, when a `## Result` heading exists only the lines after the LAST
 # one count (a preamble `- Status: FAIL` before it is ignored), otherwise the
 # whole message counts; the first Status line in that region wins. Nothing
-# found -> verdict UNKNOWN. `agent_transcript_path` is NEVER read (it is
-# written asynchronously and can lag the stop).
+# found -> verdict UNKNOWN. When the payload carries no
+# `last_assistant_message` (a CLI whose subagents hand their report back
+# through a tool call sends none; observed on CLI 2.1.347), the report is read
+# from the tail of `agent_transcript_path` instead: the last assistant block
+# that is text or a tool call with a string `message` argument. That file is
+# written asynchronously and its layout is an internal CLI format, so it is
+# only this fallback, and anything unreadable there means "no report".
 #
 # Row (one line, serialised by `jq -c -n --arg ...` so every value is
 # escaped): ts (null only when `date` fails), event ("ticket_eval"),
@@ -213,6 +218,24 @@ _ctm_verdict() {
 }
 
 LAST_MSG=$(printf '%s' "$INPUT" | jq -r '.last_assistant_message | if type == "string" then . else "" end' 2>/dev/null | tr -d '\000' || true)
+if [ -z "$LAST_MSG" ]; then
+  AGENT_TRANSCRIPT=$(_ctm_jq_str '.agent_transcript_path')
+  case "$AGENT_TRANSCRIPT" in
+    /*)
+      if [ -f "$AGENT_TRANSCRIPT" ] && [ -r "$AGENT_TRANSCRIPT" ]; then
+        LAST_MSG=$(tail -n 200 "$AGENT_TRANSCRIPT" 2>/dev/null | jq -R -r -s '
+          [split("\n")[] | (fromjson? // empty)
+           | select(type == "object" and .type == "assistant")
+           | (.message.content | if type == "array" then .[] else empty end)
+           | select(type == "object")
+           | if .type == "text" and (.text | type) == "string" then .text
+             elif .type == "tool_use" and (.input | type) == "object" and (.input.message | type) == "string" then .input.message
+             else empty end]
+          | last // ""' 2>/dev/null | tr -d '\000' || true)
+      fi
+      ;;
+  esac
+fi
 VERDICT=$(_ctm_verdict "$LAST_MSG" 2>/dev/null)
 case "$VERDICT" in
   PASS|FAIL|ERROR|UNKNOWN) ;;

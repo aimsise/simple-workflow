@@ -167,6 +167,44 @@ check "stop_hook_active true still writes (stop_hook_active recorded true, same 
       && [ "$(row_field "$F1" 7 .agent_id)" = agent-6 ] && [ "$(row_field "$F1" 7 .seq)" = 4 ] \
       && [ "$(row_field "$F1" 7 .verdict)" = PASS ] && echo true || echo false)"
 
+# ---- transcript fallback ------------------------------------------------------
+# A CLI whose subagents hand their report back through a tool call sends no
+# last_assistant_message; the report is then the `message` argument of the
+# subagent's last tool call, in its transcript.
+echo "--- transcript fallback ---"
+# tpayload <cwd> <transcript-path>: no last_assistant_message.
+tpayload() {
+  jq -n --arg cwd "$1" --arg tp "$2" \
+    '{session_id: "sess-T", cwd: $cwd, hook_event_name: "SubagentStop", stop_hook_active: false,
+      agent_id: "agent-t", agent_type: "simple-workflow:ticket-evaluator", agent_transcript_path: $tp}'
+}
+PT=$(newproj); TR="$PT/agent-t.jsonl"
+{
+  jq -c -n --arg m "$MSG_PASS" '{type: "assistant", message: {content: [{type: "text", text: $m}]}}'
+  echo 'not json'
+  jq -c -n --arg m "$MSG_FAIL" '{type: "assistant", message: {content: [{type: "thinking"}, {type: "tool_use", name: "Handback", input: {message: $m}}]}}'
+  jq -c -n '{type: "user", message: {content: "ok"}}'
+} > "$TR"
+run_ctm "$(tpayload "$PT" "$TR")"
+check "no last_assistant_message: the last tool-call message in the agent transcript gives the verdict" \
+  "$( [ "$(line_count "$(mfile "$PT")")" = 1 ] && [ "$(row_field "$(mfile "$PT")" 1 .verdict)" = FAIL ] && echo true || echo false)"
+check "the transcript path is not written into the row" "$(cond [ "$(grep -cF "$TR" "$(mfile "$PT")" || true)" = "0" ])"
+PT2=$(newproj); TR2="$PT2/agent-t.jsonl"
+jq -c -n --arg m "$MSG_PASS" '{type: "assistant", message: {content: [{type: "text", text: $m}]}}' > "$TR2"
+run_ctm "$(tpayload "$PT2" "$TR2")"
+check "no last_assistant_message: a final text block in the transcript gives the verdict" \
+  "$(cond [ "$(row_field "$(mfile "$PT2")" 1 .verdict)" = PASS ])"
+PT3=$(newproj)
+run_ctm "$(tpayload "$PT3" "$PT3/absent.jsonl")"
+check "a missing transcript records UNKNOWN" "$(cond [ "$(row_field "$(mfile "$PT3")" 1 .verdict)" = UNKNOWN ])"
+PT4=$(newproj); printf '%s\n' "$(jq -c -n --arg m "$MSG_PASS" '{type: "assistant", message: {content: [{type: "text", text: $m}]}}')" > "$PT4/rel.jsonl"
+RUN_DIR="$PT4" run_ctm "$(tpayload "$PT4" "rel.jsonl")"
+check "a relative transcript path is not read" "$(cond [ "$(row_field "$(mfile "$PT4")" 1 .verdict)" = UNKNOWN ])"
+PT5=$(newproj); TR5="$PT5/agent-t.jsonl"
+jq -c -n --arg m "$MSG_FAIL" '{type: "assistant", message: {content: [{type: "text", text: $m}]}}' > "$TR5"
+run_ctm "$(payload "$PT5" sess-T5 ticket-evaluator "$MSG_PASS" | jq -c --arg tp "$TR5" '.agent_transcript_path = $tp')"
+check "last_assistant_message present: the transcript is not consulted" "$(cond [ "$(row_field "$(mfile "$PT5")" 1 .verdict)" = PASS ])"
+
 # ---- verdict policy ----------------------------------------------------------
 # One fresh project per case; the expected value is the verdict of its only row.
 echo "--- verdict policy: scope, precedence, fences, case, decoration ---"

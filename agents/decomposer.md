@@ -39,7 +39,7 @@ The caller supplies `parent_slug` directly in the spawn prompt header (`Parent s
 
 ## Your output
 
-Return a structured summary under 800 tokens. Do NOT write files. Do NOT invoke Write/Edit. Format:
+Return a structured summary under 500 tokens. Do NOT write files. Do NOT invoke Write/Edit. Format:
 
 ## Result
 **Status**: success | partial | failed
