@@ -146,7 +146,7 @@ Before proposing a new candidate, check existing candidates in `candidates.yaml`
 
 ## Output
 
-Write the proposed candidates as a YAML structure to the file path specified by the caller. Use the following format for each new candidate:
+Write the proposed candidates as a YAML structure to the file path specified by the caller. If the Write tool refuses that path (for example because it resolves outside an isolation worktree), do not save to another path: return the complete resulting file content at the end of your reply under the heading `## Report body (not saved)`, so that the caller can save it unchanged. Use the following format for each new candidate:
 
 ```yaml
 - id: "cand-NNN"

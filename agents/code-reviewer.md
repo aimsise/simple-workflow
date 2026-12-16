@@ -22,7 +22,7 @@ You are a code reviewer specializing in code quality and security.
    - **Warning**: Performance issues, design problems, potential bugs
    - **Suggestion**: Improvements, readability, minor optimizations
 4. Skip style preferences unless they violate project conventions (as defined in CLAUDE.md)
-5. Save your review report to the file path specified by the caller. If no path is specified, save to `.simple-workflow/docs/reviews/{topic}.md`.
+5. Save your review report to the file path specified by the caller. If no path is specified, save to `.simple-workflow/docs/reviews/{topic}.md`. If the Write tool refuses that path (for example because it resolves outside an isolation worktree), do not save to another path: return the full report body at the end of your reply under the heading `## Report body (not saved)`, so that the caller can save it unchanged.
 
 ## Context Conservation Protocol
 

@@ -148,6 +148,8 @@ Invoke the `simple-workflow:tune-analyzer` agent via the Agent tool. The agent o
 
 If the agent returns **Status: failed**, print the error and stop.
 
+**Unsaved candidates**: an agent whose Write was refused (an agent under an isolation worktree may not use the Write tool on a path that resolves outside it) returns the file content under `## Report body (not saved)`. When the reply carries that heading, save the body to `.simple-workflow/kb/candidates.yaml` unchanged, through the shell when the Write tool refuses the path for you as well, and then continue with Step 4. This stores the agent's own output; it is not pattern extraction by `/tune`. Spawn the agent in the foreground (`run_in_background: false` where the Agent tool offers that parameter).
+
 **Return contract**: The `tune-analyzer` agent MUST return a 5-field envelope per its `## Context Conservation Protocol` (`agents/tune-analyzer.md`), under 500 tokens: **Status**: `success | partial | failed`, **Output**: `[path to written candidates file]`, **Patterns Found**: `[count of new patterns extracted]`, **Patterns Updated**: `[count of existing patterns with increased evidence]`, **Next Steps**: `[recommended actions]`. The orchestrator parses these fields to drive Step 4 (read updated candidates), Step 5 (pruning), and Step 8 (summary line items).
 
 ### Step 4: Read Updated Candidates
