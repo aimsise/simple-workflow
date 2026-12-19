@@ -108,6 +108,8 @@ Same failures as D-4 — atomic.
 
 Prose: [references/agent-spawn-prompts.md](references/agent-spawn-prompts.md). Each agent's return is capped under 500 tokens per its own Context Conservation Protocol.
 
+**Harness problems**: an agent may end its final message with a `## Harness problems` section (bullets of the form `- kind=<kind>; what=<sentence>`) that names something broken outside its control. Print those bullets, each with the agent's name, under a `Harness problems:` line right before the final summary, so the person running this sees them. They change no verdict and no gate.
+
 ### Phase 1: Investigation (researcher agent)
 
 `MUST invoke the simple-workflow:researcher via the Agent tool`. `NEVER bypass` via direct `Grep`/`Read`/`Glob`. `Fail the task` if researcher cannot be invoked. Researcher return MUST stay under 500 tokens per the Context Conservation Protocol in `agents/researcher.md`.

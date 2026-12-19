@@ -599,6 +599,7 @@ This contract is load-bearing: the orchestrator relies on it to avoid redundant 
 - The save path MUST be the caller-specified path when provided. If the caller omits a path, you MUST save to `.simple-workflow/docs/eval-round/{topic}-eval-report.md` (derive `{topic}` from the subject of the evaluation).
 - The **Output** field in the return value MUST be non-empty and MUST contain the path that was actually written. An empty Output is a contract violation, not a signal for "caller should retry to persist".
 - If the Write call fails (permission denied, disk full, invalid path, etc.), you MUST return **Status**: FAIL-CRITICAL and **Output**: ERROR-WRITE-FAILED, with the underlying error surfaced in **Issues**. Never return an empty Output to signal "I did not save".
+- **Exception, isolation refusal**: when the Write tool refuses the caller's path with a message that this agent is isolated in a worktree (the path resolves outside that worktree), this is NOT a write failure. Keep the Status your evaluation reached, set **Output** to the caller's path, and append the complete report at the end of your reply under the heading `## Report body (not saved)`; the caller saves it unchanged at that path. Do not save to another path.
 - Callers MUST NOT re-invoke this agent solely to persist the report (i.e.,
   with no IN_PROGRESS context). Since the first call is contractually
   idempotent on persistence (it always writes before returning), a second
@@ -645,3 +646,9 @@ When the orchestrator's spawn prompt contains a `## Bound capabilities (per AC)`
 - When a binding lists a Skill that is unavailable to you at runtime, report the gap explicitly (e.g. via a CAVEAT or `### Limitations` entry) rather than substituting a similarly-named Skill.
 
 When the spawn prompt has no `## Bound capabilities` block or says `(none recorded — ticket pre-dates Gate 6)`, fall back to your usual ad-hoc capability-selection path; pre-Gate-6 tickets remain valid input.
+
+## Harness problems
+
+When something outside your control is broken (an input your prompt names is missing or empty; a command, search or lookup fails or returns nothing without saying why; two instructions you were given contradict each other; an access you were told you have is denied), do as much of the work as you still can. Then end your final message with a section headed `## Harness problems`, placed after everything your return format requires, with one bullet per problem in the form `- kind=<kind>; what=<one sentence naming what is broken>`. `<kind>` is one of `missing-input`, `tool-failure`, `contradictory-instruction`, `permission-denied`, `environment`, `other`. Write at most five bullets, as plain lines outside any code fence, and never put a secret value or the contents of a file in one. The section is not one of your return format's fields and does not count toward a size cap on your return value. When your reply must be a single structured object with fixed fields, leave the section out.
+
+Leave the section out when nothing was broken. A result of the work itself (a failing test, a FAIL verdict, a blocker your normal return fields already describe) is not a harness problem and stays in your return format.

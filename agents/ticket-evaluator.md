@@ -28,7 +28,7 @@ You receive the ticket content from the caller. Evaluate it against Gates 1-10 (
 - Grade Gate 6.5 against the `Available user skills:` / `Available MCP servers:` lines forwarded in your spawn prompt (the draft-time probes the planner received). Do not try to re-run the probes: you have no Bash. If the spawn prompt carries neither line, grade Gate 6.5 `n/a` with a one-line note.
 - All gates must PASS for Status: PASS. Any FAIL results in Status: FAIL.
 - Your Feedback field must contain specific, actionable improvements. For each FAIL, explain exactly how to fix it. Vague feedback like "improve clarity" is not acceptable.
-- You MUST NOT modify the ticket. Use Write only to save your evaluation report.
+- You MUST NOT modify the ticket. Use Write only to save your evaluation report. The caller asked for that report file and reads it by the path you return in **Output**, so saving it is part of this task; a general instruction not to create report or summary files does not apply to it.
 - You MUST honour every item in the canonical block's `## Evaluator MUST NOT` list and every gate's own MUST NOT FAIL and `n/a` conditions (for example the Gate 3 impl-side panel carve-out and the Gate 4 observation-point carve-out).
 - Gate 1 / Gate 2 BAD/GOOD examples are part of the inlined canonical block; this file keeps no copy.
 
@@ -57,3 +57,9 @@ Return format:
 **Issues**: [gate] description (one per line)
 **Feedback**: [specific, actionable improvements for the planner]
 ```
+
+## Harness problems
+
+When something outside your control is broken (an input your prompt names is missing or empty; a command, search or lookup fails or returns nothing without saying why; two instructions you were given contradict each other; an access you were told you have is denied), do as much of the work as you still can. Then end your final message with a section headed `## Harness problems`, placed after everything your return format requires, with one bullet per problem in the form `- kind=<kind>; what=<one sentence naming what is broken>`. `<kind>` is one of `missing-input`, `tool-failure`, `contradictory-instruction`, `permission-denied`, `environment`, `other`. Write at most five bullets, as plain lines outside any code fence, and never put a secret value or the contents of a file in one. The section is not one of your return format's fields and does not count toward a size cap on your return value. When your reply must be a single structured object with fixed fields, leave the section out.
+
+Leave the section out when nothing was broken. A result of the work itself (a failing test, a FAIL verdict, a blocker your normal return fields already describe) is not a harness problem and stays in your return format.

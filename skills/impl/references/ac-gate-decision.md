@@ -95,6 +95,8 @@ the `valid < 2` quorum.
 
 ### (iii) Output begins with `ERROR-` (e.g. `ERROR-WRITE-FAILED`)
 
+A return that carries `## Report body (not saved)` (the evaluator's Write was refused because it runs under an isolation worktree) is not this case: its Output is the path it was given, `/impl` Step 15 has already saved the body at that path, and the return goes through (iv).
+
 Print
 `[CONTRACT-VIOLATION] ac-evaluator returned ERROR-prefixed Output; treating as FAIL-CRITICAL`
 and stop.

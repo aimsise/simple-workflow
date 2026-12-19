@@ -146,7 +146,7 @@ Before proposing a new candidate, check existing candidates in `candidates.yaml`
 
 ## Output
 
-Write the proposed candidates as a YAML structure to the file path specified by the caller. Use the following format for each new candidate:
+Write the proposed candidates as a YAML structure to the file path specified by the caller. If the Write tool refuses that path (for example because it resolves outside an isolation worktree), do not save to another path: return the complete resulting file content at the end of your reply under the heading `## Report body (not saved)`, so that the caller can save it unchanged. Use the following format for each new candidate:
 
 ```yaml
 - id: "cand-NNN"
@@ -194,3 +194,9 @@ When the orchestrator's spawn prompt contains a `## Bound capabilities (per AC)`
 - When a binding lists a Skill that is unavailable to you at runtime, report the gap explicitly (e.g. via a CAVEAT or `### Limitations` entry) rather than substituting a similarly-named Skill.
 
 When the spawn prompt has no `## Bound capabilities` block or says `(none recorded — ticket pre-dates Gate 6)`, fall back to your usual ad-hoc capability-selection path; pre-Gate-6 tickets remain valid input.
+
+## Harness problems
+
+When something outside your control is broken (an input your prompt names is missing or empty; a command, search or lookup fails or returns nothing without saying why; two instructions you were given contradict each other; an access you were told you have is denied), do as much of the work as you still can. Then end your final message with a section headed `## Harness problems`, placed after everything your return format requires, with one bullet per problem in the form `- kind=<kind>; what=<one sentence naming what is broken>`. `<kind>` is one of `missing-input`, `tool-failure`, `contradictory-instruction`, `permission-denied`, `environment`, `other`. Write at most five bullets, as plain lines outside any code fence, and never put a secret value or the contents of a file in one. The section is not one of your return format's fields and does not count toward a size cap on your return value. When your reply must be a single structured object with fixed fields, leave the section out.
+
+Leave the section out when nothing was broken. A result of the work itself (a failing test, a FAIL verdict, a blocker your normal return fields already describe) is not a harness problem and stays in your return format.

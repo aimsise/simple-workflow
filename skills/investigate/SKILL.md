@@ -34,9 +34,11 @@ Current repo state:
 
 ## Pre-computed Context
 
-Available user skills: !`( ls -1 ~/.claude/skills 2>/dev/null ; ls -1 .claude/skills 2>/dev/null ) | sort -u | grep . | tr "\n" "," | sed "s/,$//" | grep . || echo "(none)"`
+Available user skills: !`ls -1 .claude/skills 2>/dev/null | sort -u | grep . | tr "\n" " " | grep . || echo "(none)"`
 
-Available MCP servers: !`( jq -r '.mcpServers // {} | keys[]' .mcp.json 2>/dev/null ; jq -r '.mcpServers // {} | keys[]' ~/.claude.json 2>/dev/null ) | sort -u | grep . | tr "\n" "," | sed "s/,$//" | grep . || echo "(none)"`
+Available MCP servers: !`jq -r ".mcpServers // {} | keys[]" .mcp.json 2>/dev/null | sort -u | grep . | tr "\n" " " | grep . || echo "(none)"`
+
+Both lines list project-level entries only (`.claude/skills/`, `.mcp.json`), names separated by spaces. This skill runs with `context: fork`, so the CLI checks each embedded command before the skill loads, and that check refuses a `( ... )` or `{ ... }` group, a `sed` stage and any path outside the working directory; a user-level skill or server is therefore not listed here.
 
 ## Instructions
 

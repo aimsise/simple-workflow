@@ -11479,9 +11479,9 @@ PAR_PRENEXT="$REPO_DIR/hooks/pre-next-scout-auto-compact.sh"
 # guards as separate entries per the Anthropic ordering rule), autopilot-continue is ABSENT from it,
 # and both guards carry the symmetric `[<HOOK>-CHECKPOINT] parallel stand-down` prose + read
 # hook_event_name. P1-13 extension: the array also holds the ticket-evaluator-scoped
-# create-ticket-metrics.sh entry (pinned by CT-CTM-1), so the length counted here excludes that one
-# entry and the total is pinned at 3.
-psub1_substop_len=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("create-ticket-metrics")) | not)] | length' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
+# create-ticket-metrics.sh entry (pinned by CT-CTM-1) and the harness-problem-log.sh entry (pinned
+# by CT-HPL-1), so the length counted here excludes those two entries and the total is pinned at 4.
+psub1_substop_len=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("create-ticket-metrics|harness-problem-log")) | not)] | length' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
 psub1_substop_total=$(jq -r '(.hooks.SubagentStop | length) // 0' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
 psub1_has_impl=$(jq -r '[.hooks.SubagentStop[]?.hooks[]?.command] | any(test("impl-checkpoint-guard"))' "$PAR_HOOKSJSON" 2>/dev/null || echo false)
 psub1_has_scout=$(jq -r '[.hooks.SubagentStop[]?.hooks[]?.command] | any(test("scout-checkpoint-guard"))' "$PAR_HOOKSJSON" 2>/dev/null || echo false)
@@ -11491,11 +11491,11 @@ psub1_impl_sd=$(grep -cF '[IMPL-CHECKPOINT] parallel stand-down' "$PAR_IMPLGUARD
 psub1_scout_he=$(grep -cF 'hook_event_name' "$PAR_SCOUTGUARD" || true)
 psub1_impl_he=$(grep -cF 'hook_event_name' "$PAR_IMPLGUARD" || true)
 psub1_result="false"
-if [ "$psub1_substop_len" = "2" ] && [ "$psub1_substop_total" = "3" ] && [ "$psub1_has_impl" = "true" ] && [ "$psub1_has_scout" = "true" ] \
+if [ "$psub1_substop_len" = "2" ] && [ "$psub1_substop_total" = "4" ] && [ "$psub1_has_impl" = "true" ] && [ "$psub1_has_scout" = "true" ] \
   && [ "$psub1_no_apc" = "true" ] && [ "$psub1_scout_sd" -ge 1 ] && [ "$psub1_impl_sd" -ge 1 ] \
   && [ "$psub1_scout_he" -ge 1 ] && [ "$psub1_impl_he" -ge 1 ]; then psub1_result="true"; fi
 assert_true \
-  "CT-PARALLEL-SUBSTOP-1 (checkpoint guards -> SubagentStop): hooks.json SubagentStop checkpoint-guard len ($psub1_substop_len=2) total incl. create-ticket-metrics ($psub1_substop_total=3) impl ($psub1_has_impl) scout ($psub1_has_scout) autopilot-continue-absent ($psub1_no_apc); scout stand-down ($psub1_scout_sd>=1) impl stand-down ($psub1_impl_sd>=1); scout hook_event ($psub1_scout_he>=1) impl hook_event ($psub1_impl_he>=1)" \
+  "CT-PARALLEL-SUBSTOP-1 (checkpoint guards -> SubagentStop): hooks.json SubagentStop checkpoint-guard len ($psub1_substop_len=2) total incl. create-ticket-metrics + harness-problem-log ($psub1_substop_total=4) impl ($psub1_has_impl) scout ($psub1_has_scout) autopilot-continue-absent ($psub1_no_apc); scout stand-down ($psub1_scout_sd>=1) impl stand-down ($psub1_impl_sd>=1); scout hook_event ($psub1_scout_he>=1) impl hook_event ($psub1_impl_he>=1)" \
   "$psub1_result"
 
 # CT-AC-WAVE-1 (T-006): the auto-compact hooks re-key from per-ticket-boundary to per-wave-drained.
@@ -12430,7 +12430,7 @@ echo "--- Cat CTM: /create-ticket Phase 4 verdict log (P1-13) ---"
 # SubagentStop would keep the evaluator from stopping). The behaviour itself
 # (exit 0 on every path, rows, seq, kill switch) is covered by
 # tests/test-create-ticket-metrics.sh. CT-PARALLEL-SUBSTOP-1 pins the
-# SubagentStop total at 3 with this entry included.
+# SubagentStop total at 4 with this entry included.
 # =============================================================================
 CTM_HOOKS_JSON="$REPO_DIR/hooks/hooks.json"
 CTM_HOOK="$REPO_DIR/hooks/create-ticket-metrics.sh"
@@ -12522,6 +12522,76 @@ if [ "${iv3_skill:-0}" -eq 1 ] && [ "${iv3_decomp:-0}" -eq 1 ] && [ "${iv3_agent
 assert_true \
   "CT-IV-3: assumed answers reach SKILL.md Phase 2 ($iv3_skill=1), the decomposer input contract ($iv3_decomp=1) and agent ($iv3_agent=1), and the mode-dispatch steps ($iv3_dispatch>=1); the old record-nothing fallback wording is gone ($iv3_old=0)" \
   "$iv3_result"
+
+echo ""
+echo "--- Cat HPL: harness problem log ---"
+
+# =============================================================================
+# CT-HPL-1 (registration): hooks/harness-problem-log.sh is registered EXACTLY
+# once across every hooks.json event, as its OWN top-level SubagentStop entry
+# (a single hook, no matcher: the script scopes itself to this plugin's agent
+# files); the file exists and is executable; it strips the `simple-workflow:`
+# prefix unconditionally; and it never prints a `"decision"`. Behaviour is
+# covered by tests/test-harness-problem-log.sh.
+# =============================================================================
+HPL_HOOKS_JSON="$REPO_DIR/hooks/hooks.json"
+HPL_HOOK="$REPO_DIR/hooks/harness-problem-log.sh"
+hpl1_all=$(jq -r '[.hooks[][] | select([.hooks[]?.command] | any(test("harness-problem-log\\.sh$")))] | length' "$HPL_HOOKS_JSON" 2>/dev/null || echo 0)
+hpl1_substop=$(jq -r '[.hooks.SubagentStop[]? | select((has("matcher") | not) and (.hooks | length) == 1 and (.hooks[0].command | test("/hooks/harness-problem-log\\.sh$")))] | length' "$HPL_HOOKS_JSON" 2>/dev/null || echo 0)
+hpl1_exec="false"
+if [ -f "$HPL_HOOK" ] && [ -x "$HPL_HOOK" ]; then hpl1_exec="true"; fi
+# shellcheck disable=SC2016  # literal shell text
+hpl1_strip=$(grep -cF 'AGENT_TYPE="${AGENT_TYPE#simple-workflow:}"' "$HPL_HOOK" 2>/dev/null || true)
+hpl1_decision=$(grep -cF '"decision"' "$HPL_HOOK" 2>/dev/null || true)
+hpl1_result="false"
+if [ "$hpl1_all" = "1" ] && [ "$hpl1_substop" = "1" ] && [ "$hpl1_exec" = "true" ] \
+   && [ "${hpl1_strip:-0}" -ge 1 ] && [ "${hpl1_decision:-0}" -eq 0 ]; then
+  hpl1_result="true"
+fi
+assert_true \
+  "CT-HPL-1 (problem-log hook registration): entries across all events ($hpl1_all=1), own matcher-less SubagentStop entry ($hpl1_substop=1), file executable ($hpl1_exec), in-script prefix strip ($hpl1_strip>=1), no \"decision\" output ($hpl1_decision=0)" \
+  "$hpl1_result"
+
+# =============================================================================
+# CT-HPL-2 (agent coverage): every agents/*.md except ticket-executor.md (its
+# final message is a fixed envelope the main loop parses) carries exactly one
+# `## Harness problems` section naming the bullet form and all six kinds; the
+# kinds in the agent text equal the kinds the hook accepts.
+# =============================================================================
+hpl2_bad=""
+# shellcheck disable=SC2016  # literal backticks
+for hpl2_f in "$REPO_DIR"/agents/*.md; do
+  hpl2_n=$(grep -c '^## Harness problems$' "$hpl2_f" || true)
+  if [ "$(basename "$hpl2_f")" = "ticket-executor.md" ]; then
+    [ "${hpl2_n:-0}" -eq 0 ] || hpl2_bad="$hpl2_bad [$(basename "$hpl2_f"): section present]"
+    continue
+  fi
+  [ "${hpl2_n:-0}" -eq 1 ] || hpl2_bad="$hpl2_bad [$(basename "$hpl2_f"): sections=$hpl2_n]"
+  grep -qF -- '`- kind=<kind>; what=<one sentence naming what is broken>`' "$hpl2_f" || hpl2_bad="$hpl2_bad [$(basename "$hpl2_f"): bullet form]"
+  for hpl2_k in missing-input tool-failure contradictory-instruction permission-denied environment other; do
+    grep -qF -- "\`$hpl2_k\`" "$hpl2_f" || hpl2_bad="$hpl2_bad [$(basename "$hpl2_f"): kind $hpl2_k]"
+    grep -qE -- "(^|[ |])${hpl2_k}[|)]" "$HPL_HOOK" || hpl2_bad="$hpl2_bad [hook: kind $hpl2_k]"
+  done
+done
+assert_true \
+  "CT-HPL-2 (problem-report section in every agent but ticket-executor; kinds match the hook) (bad:${hpl2_bad:- none})" \
+  "$([ -z "$hpl2_bad" ] && echo true || echo false)"
+
+# =============================================================================
+# CT-HPL-3 (documentation): CLAUDE.md carries the SW_HARNESS_PROBLEM_LOG_MODE
+# bullet; docs/state-schema.md names the file under `## Harness problem log`;
+# /create-ticket relays the section in its final summary; /tune reports the log.
+# =============================================================================
+hpl3_missing=""
+# shellcheck disable=SC2016  # literal backticks
+grep -qE '^- `SW_HARNESS_PROBLEM_LOG_MODE` — default `on`' "$REPO_DIR/CLAUDE.md" || hpl3_missing="$hpl3_missing [CLAUDE.md bullet]"
+grep -q '^## Harness problem log$' "$REPO_DIR/docs/state-schema.md" || hpl3_missing="$hpl3_missing [state-schema heading]"
+grep -qF '.simple-workflow/metrics/harness-problems.jsonl' "$REPO_DIR/docs/state-schema.md" || hpl3_missing="$hpl3_missing [state-schema file]"
+grep -qF '**Harness problems**: an agent may end its final message' "$REPO_DIR/skills/create-ticket/SKILL.md" || hpl3_missing="$hpl3_missing [create-ticket relay]"
+grep -qF '.simple-workflow/metrics/harness-problems.jsonl' "$REPO_DIR/skills/tune/SKILL.md" || hpl3_missing="$hpl3_missing [tune]"
+assert_true \
+  "CT-HPL-3 (problem-log documentation) (missing:${hpl3_missing:- none})" \
+  "$([ -z "$hpl3_missing" ] && echo true || echo false)"
 
 echo ""
 

@@ -208,6 +208,10 @@ If `only_security_scan` is `true`, the code-reviewer is **skipped** (security-on
 - Receive Critical / Warnings / Suggestions counts and a summary. A doc example that does not reproduce, or an advertised boundary that differs from the enforced one, is a Critical finding; where the build genuinely cannot be exercised, doc-verifier returns `PASS-WITH-CAVEATS` (fail-open), never a spurious Critical.
 - doc-verifier is **skipped** (record a one-line note in the aggregated report) when `constraints.selfdoc_verification: off` OR no documentation / advertised-interface surface is touched. This is the per-brief kill switch for the EC-SELFDOC verification line.
 
+**Foreground spawns**: make all of this step's Agent calls in ONE message, each in the foreground (`run_in_background: false` where the Agent tool offers that parameter). The calls run concurrently and all of them return before the next turn. When `/audit` runs inside a subagent, a turn with no tool call ends that subagent's run, so never end a turn to wait for a reviewer.
+
+**Unsaved report**: a reviewer whose Write was refused (an agent under an isolation worktree may not use the Write tool on a path that resolves outside it) returns its report under `## Report body (not saved)`. When a reply carries that heading and the output path from step 1 does not exist, save the body to that path unchanged, through the shell when the Write tool refuses the path for you as well, and then continue as usual. This stores the reviewer's own report; it is not review work by `/audit`.
+
 Do NOT read files directly — delegate ALL review work to the agents.
 
 ### 3. Aggregate Results

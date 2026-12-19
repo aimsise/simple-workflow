@@ -149,6 +149,8 @@ path actually written; on write failure return **Status**: FAIL-CRITICAL and **O
 ERROR-WRITE-FAILED with the error in **Issues**. The Write completes before you return —
 never return first and save later.
 
+**Exception, isolation refusal**: when the Write tool refuses the caller's path with a message that this agent is isolated in a worktree (the path resolves outside that worktree), this is NOT a write failure. Keep the Status your evaluation reached, set **Output** to the caller's path, and append the complete report at the end of your reply under the heading `## Report body (not saved)`; the caller saves it unchanged at that path. Do not save to another path.
+
 ## Context Conservation Protocol
 
 - All detailed analysis MUST be written to the report file.
@@ -166,3 +168,9 @@ never return first and save later.
 **Issues**: [severity] description (one per line)
 **Feedback**: [specific, actionable fix for each drift / non-reproducing example / boundary mismatch]
 ```
+
+## Harness problems
+
+When something outside your control is broken (an input your prompt names is missing or empty; a command, search or lookup fails or returns nothing without saying why; two instructions you were given contradict each other; an access you were told you have is denied), do as much of the work as you still can. Then end your final message with a section headed `## Harness problems`, placed after everything your return format requires, with one bullet per problem in the form `- kind=<kind>; what=<one sentence naming what is broken>`. `<kind>` is one of `missing-input`, `tool-failure`, `contradictory-instruction`, `permission-denied`, `environment`, `other`. Write at most five bullets, as plain lines outside any code fence, and never put a secret value or the contents of a file in one. The section is not one of your return format's fields and does not count toward a size cap on your return value. When your reply must be a single structured object with fixed fields, leave the section out.
+
+Leave the section out when nothing was broken. A result of the work itself (a failing test, a FAIL verdict, a blocker your normal return fields already describe) is not a harness problem and stays in your return format.

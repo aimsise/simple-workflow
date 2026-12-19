@@ -42,7 +42,9 @@ Existing test directories:
 
 ## Pre-computed Context
 
-Available user skills: !`( ls -1 ~/.claude/skills 2>/dev/null ; ls -1 .claude/skills 2>/dev/null ) | sort -u | grep . | tr "\n" "," | sed "s/,$//" | grep . || echo "(none)"`
+Available user skills: !`ls -1 .claude/skills 2>/dev/null | sort -u | grep . | tr "\n" " " | grep . || echo "(none)"`
+
+The line lists project-level entries only (`.claude/skills/`), names separated by spaces. This skill runs with `context: fork`, so the CLI checks each embedded command before the skill loads, and that check refuses a `( ... )` or `{ ... }` group, a `sed` stage and any path outside the working directory; a user-level skill is therefore not listed here.
 
 ## Instructions
 

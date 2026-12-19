@@ -135,6 +135,8 @@ Gather evaluation log file paths from the target ticket(s):
 
 Use Glob to find these files. If `autopilot-log.md` does not exist in the ticket directory, skip it (do not error). If no logs are found at all, print "No evaluation logs found for the specified scope." and stop.
 
+**Harness problem log**: if `.simple-workflow/metrics/harness-problems.jsonl` exists (written only by `hooks/harness-problem-log.sh`; schema in `docs/state-schema.md` `## Harness problem log`), read it and print, before the summary, the number of rows per `kind` and the ten most recent rows (`ts`, `agent_type`, `kind`, `what`). These rows describe problems of the run environment, not project patterns: do not pass the file to the tune-analyzer agent and do not write knowledge-base entries from it. Skip silently when the file is absent or empty.
+
 ### Step 3: Spawn tune-analyzer Agent
 
 Invoke the `simple-workflow:tune-analyzer` agent via the Agent tool. The agent owns the fork — the orchestrator does NOT read the evaluation log contents itself; only the file path list and the knowledge base directory are passed across the boundary, and the orchestrator resumes once the agent returns its 5-field envelope.
@@ -145,6 +147,8 @@ Invoke the `simple-workflow:tune-analyzer` agent via the Agent tool. The agent o
 - Receive the agent's return value (patterns found/updated counts)
 
 If the agent returns **Status: failed**, print the error and stop.
+
+**Unsaved candidates**: an agent whose Write was refused (an agent under an isolation worktree may not use the Write tool on a path that resolves outside it) returns the file content under `## Report body (not saved)`. When the reply carries that heading, save the body to `.simple-workflow/kb/candidates.yaml` unchanged, through the shell when the Write tool refuses the path for you as well, and then continue with Step 4. This stores the agent's own output; it is not pattern extraction by `/tune`. Spawn the agent in the foreground (`run_in_background: false` where the Agent tool offers that parameter).
 
 **Return contract**: The `tune-analyzer` agent MUST return a 5-field envelope per its `## Context Conservation Protocol` (`agents/tune-analyzer.md`), under 500 tokens: **Status**: `success | partial | failed`, **Output**: `[path to written candidates file]`, **Patterns Found**: `[count of new patterns extracted]`, **Patterns Updated**: `[count of existing patterns with increased evidence]`, **Next Steps**: `[recommended actions]`. The orchestrator parses these fields to drive Step 4 (read updated candidates), Step 5 (pruning), and Step 8 (summary line items).
 
