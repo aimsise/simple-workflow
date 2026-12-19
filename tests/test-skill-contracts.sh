@@ -12570,7 +12570,7 @@ for hpl2_f in "$REPO_DIR"/agents/*.md; do
   grep -qF -- '`- kind=<kind>; what=<one sentence naming what is broken>`' "$hpl2_f" || hpl2_bad="$hpl2_bad [$(basename "$hpl2_f"): bullet form]"
   for hpl2_k in missing-input tool-failure contradictory-instruction permission-denied environment other; do
     grep -qF -- "\`$hpl2_k\`" "$hpl2_f" || hpl2_bad="$hpl2_bad [$(basename "$hpl2_f"): kind $hpl2_k]"
-    grep -qE -- "(^|[ |])$hpl2_k[|)]" "$HPL_HOOK" || hpl2_bad="$hpl2_bad [hook: kind $hpl2_k]"
+    grep -qE -- "(^|[ |])${hpl2_k}[|)]" "$HPL_HOOK" || hpl2_bad="$hpl2_bad [hook: kind $hpl2_k]"
   done
 done
 assert_true \
