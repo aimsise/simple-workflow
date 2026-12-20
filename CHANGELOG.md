@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.12.0] — 2026-12-20
+
+**TL;DR.** A `/create-ticket` retry now resumes the planner that wrote the draft instead of starting a new one, and every round's evaluator is a new agent. The planner keeps its brief, its investigation and its draft, so the retry message carries only the evaluator's feedback; an evaluator never grades a revision while it still holds its earlier verdict.
+
+### Changed
+
+- `/create-ticket` Phase 4 retry resumes the planner by sending a message to its agent id. Where the session cannot resume a finished agent, or the resume fails, the skill re-spawns the planner with the prior draft inlined, which is the prior-version behaviour. The filesystem-search ban on a retry is unchanged. The generated standalone skill keeps the re-spawn form, because its host-neutral text names no way to resume an agent.
+- `/create-ticket` Phase 4 and `/impl` Step 15 state that an evaluator of an earlier round is never resumed or sent a message. In a live run the main loop had resumed the `ticket-evaluator` for the second round, which skipped the rubric injection and handed it the planner's own list of changes.
+
+### Verification
+
+- `tests/test-skill-contracts.sh` 938 / 938 (new: CT-FRESH-EVAL-1 pins the resume step with its re-spawn fallback and the new-evaluator rule in `/create-ticket` and `/impl`); `tests/test-path-consistency.sh` 145 / 145; `tests/run-all.sh` passes on macOS, including the standalone skill build test.
+- The standalone skill builds with a clean exit audit; compared with the build of v11.11.0, only the retry step's evaluator sentence and the resume-aware wording of the retry planner's search ban differ.
+- Not run live: no session has yet exercised the resume path of this release.
+
 ## [11.11.0] — 2026-12-19
 
 **TL;DR.** Subagents can now say when their task or environment is broken, and a hook keeps what they say. Each plugin agent may end its final message with a `## Harness problems` section; the new SubagentStop hook `hooks/harness-problem-log.sh` appends one line per reported problem to `.simple-workflow/metrics/harness-problems.jsonl`, and `/tune` prints the log. It is on by default, never blocks or changes a run, and `SW_HARNESS_PROBLEM_LOG_MODE=off` restores the prior behaviour (nothing recorded). A read-only script, `tools/session-cost.sh`, totals tokens and turns per agent type for one session.

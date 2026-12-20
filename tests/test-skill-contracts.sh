@@ -7986,7 +7986,21 @@ PR3_MDF="$REPO_DIR/skills/create-ticket/references/mode-dispatch-flows.md"
 PR3_REFACTOR="$REPO_DIR/skills/refactor/SKILL.md"
 PR3_PLAN2DOC="$REPO_DIR/skills/plan2doc/SKILL.md"
 rr_asp_phase3=$(awk '/^Additional context for the planner:/,/^### Partition/' "$PR3_ASP" | grep -F '{rubric_path}' | grep -cF 'MUST `Read`' || true)
-rr_asp_retry=$(grep -E '^b\. Re-spawn' "$PR3_ASP" | grep -cF "the rubric's absolute path" || true)
+rr_asp_retry=$(grep -E '^b\. Resume' "$PR3_ASP" | grep -cF "the rubric's absolute path" || true)
+# Retry shape: the planner is resumed (re-spawn is the fallback), and every
+# evaluator, of the ticket gate and of /impl Step 15, is a new agent.
+fresh_eval_c=$(grep -E '^c\. Re-spawn the \*\*simple-workflow:ticket-evaluator\*\*' "$PR3_ASP" | grep -cF 'NEVER resume, or send a message to, the evaluator of an earlier round' || true)
+fresh_eval_b=$(grep -E '^b\. Resume the \*\*simple-workflow:planner\*\* that wrote the draft' "$PR3_ASP" | grep -cF 're-spawn the **simple-workflow:planner** with: original ticket content' || true)
+fresh_eval_skill=$(grep -cF 'ALWAYS spawns a new ticket-evaluator, never a resumed one' "$PR3_CTSKILL" || true)
+fresh_eval_impl=$(grep -E '^15\. ' "$REPO_DIR/skills/impl/SKILL.md" | grep -cF 'NEVER resume, or send a message to, an evaluator of an earlier round' || true)
+if [ "$fresh_eval_c" = 1 ] && [ "$fresh_eval_b" = 1 ] && [ "$fresh_eval_skill" = 1 ] && [ "$fresh_eval_impl" = 1 ]; then
+  fresh_eval_result="true"
+else
+  fresh_eval_result="false"
+fi
+assert_true \
+  "CT-FRESH-EVAL-1 (retry resumes the planner, every evaluator is a new agent): step c ($fresh_eval_c=1), step b ($fresh_eval_b=1), SKILL.md ($fresh_eval_skill=1), /impl Step 15 ($fresh_eval_impl=1)" \
+  "$fresh_eval_result"
 rr_ctskill=$(grep -cF 'spawn prompt carries its resolved absolute path' "$PR3_CTSKILL" || true)
 rr_mdf=$(grep -cF '{rubric_path}' "$PR3_MDF" || true)
 rr_refactor=$(awk '/^### Phase 1: Planning/,/^### Phase 2/' "$PR3_REFACTOR" | grep -cF '${CLAUDE_PLUGIN_ROOT}/skills/create-ticket/references/ac-quality-criteria.md' || true)
