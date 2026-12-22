@@ -11095,130 +11095,147 @@ aasc23_result="false"
 if [ "$aasc23" -ge 1 ]; then aasc23_result="true"; fi
 assert_true "CT-AASC-23 (hook P6 round-trip-mislabel gate): ($aasc23>=1)" "$aasc23_result"
 
+# CT-AASC-24 (the gate also runs when the evaluator stops; v12.0.0). The PostToolUse entries see only a
+# Write or Edit of the report. An evaluator under an isolation worktree hands its report back as text or
+# writes it through the shell, so hooks.json also registers the hook on SubagentStop, scoped by matcher to
+# the ac-evaluator (bare and namespaced), and the hook releases on stop_hook_active so a block cannot loop.
+# Behaviour is covered by tests/test-accept-set-verify.sh.
+aasc24_entry=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("accept-set-verify"))) | .matcher] | join("|")' "$REPO_DIR/hooks/hooks.json" 2>/dev/null || echo "")
+aasc24_post=$(jq -r '[.hooks.PostToolUse[]? | select([.hooks[]?.command] | any(test("accept-set-verify"))) | .matcher] | sort | join(",")' "$REPO_DIR/hooks/hooks.json" 2>/dev/null || echo "")
+aasc24_release=$(grep -cF 'stop_hook_active' "$REPO_DIR/hooks/accept-set-verify.sh" || true)
+aasc24_body=$(grep -cF 'Report body \(not saved\)' "$REPO_DIR/hooks/accept-set-verify.sh" || true)
+aasc24_result="false"
+if [ "$aasc24_entry" = '^(simple-workflow:)?ac-evaluator$' ] && [ "$aasc24_post" = "Edit,Write" ] \
+  && [ "$aasc24_release" -ge 1 ] && [ "$aasc24_body" -ge 1 ]; then aasc24_result="true"; fi
+assert_true "CT-AASC-24 (accept-set gate on the evaluator's stop): SubagentStop matcher ($aasc24_entry) PostToolUse matchers ($aasc24_post=Edit,Write) stop_hook_active release ($aasc24_release>=1) returned-body branch ($aasc24_body>=1)" "$aasc24_result"
+
 # =============================================================================
-# Cat UC-ORCH: ultracode-orchestration run-scoped opt-in (uc= arg surface,
-# committed Workflow eval-panel, run-scoped continuity in autopilot-state.yaml).
-# Diff: NEW category (v8.6.0). The uc= path is ADDITIVE — the no-uc / uc=off
-#       default is byte-identical to v8.5.0 — so these CTs pin the NET-NEW
-#       surface only (the arg grammar, the [UC-ORCH-MODE] marker, the chain=off
-#       ignore warning, the committed eval-panel.mjs + its EVAL_SCHEMA + fixed
-#       agentType, the Step-15 UC_ORCH==on && exhaustive gating, and the
-#       run-scoped ultracode_mode write/re-read/forward). No overlap with the
-#       AASC family above (which pins the accept-set sweep, not the dispatch
-#       mechanism) nor Cat M (Workflow Isolation). Reuses the IMPL_EV handle
-#       (declared at line 9487) for skills/impl/SKILL.md.
+# Cat MULTI-VERIFIER: the three-lens multi-verifier and the retired uc= argument
+# (v12.0.0; this category re-points the v8.6.0 Cat UC-ORCH). The uc= argument,
+# its four-hop forwarding, ultracode_mode and the UC-FLOOR rule are retired:
+# their effect lives in the verification-depth matrix (M row = thorough) and in
+# MULTI_VERIFY (thorough / exhaustive, opt-out SW_THOROUGH_MULTI_VERIFIER=off).
+# These CTs pin the surviving mechanism (the committed eval-panel Workflow, the
+# Agent fallback, the AC_COUNT < 30 partition guard), the retirement (strip +
+# WARNING at every parse site, no forwarding literal left), and the
+# tools/eval-panel-yield.sh aggregator. Reuses the IMPL_EV handle (declared at
+# line 9487) for skills/impl/SKILL.md.
 # =============================================================================
-echo "--- Cat UC-ORCH: ultracode-orchestration opt-in (v8.6.0) ---"
+echo "--- Cat MULTI-VERIFIER: three-lens multi-verifier + retired uc= (v12.0.0) ---"
 
-UCO_IMPL="$IMPL_EV"
-UCO_AUTOPILOT="$REPO_DIR/skills/autopilot/SKILL.md"
-UCO_BRIEF="$REPO_DIR/skills/brief/SKILL.md"
-UCO_STATEFILE="$REPO_DIR/skills/autopilot/references/state-file.md"
-UCO_PANEL="$REPO_DIR/skills/impl/workflows/eval-panel.mjs"
+MV_IMPL="$IMPL_EV"
+MV_AUTOPILOT="$REPO_DIR/skills/autopilot/SKILL.md"
+MV_BRIEF="$REPO_DIR/skills/brief/SKILL.md"
+MV_EXECUTOR="$REPO_DIR/agents/ticket-executor.md"
+MV_STATEFILE="$REPO_DIR/skills/autopilot/references/state-file.md"
+MV_PANEL="$REPO_DIR/skills/impl/workflows/eval-panel.mjs"
+MV_VD="$REPO_DIR/skills/impl/references/verification-depth.md"
+MV_ORCH="$REPO_DIR/skills/impl/references/ac-evaluator-orchestration.md"
+MV_CLAUDE="$REPO_DIR/CLAUDE.md"
+MV_WARN='WARNING: uc= is retired (v12.0.0) and ignored; to lower verification cost set constraints.verification_depth in autopilot-policy.yaml or SW_THOROUGH_MULTI_VERIFIER=off'
 
-# CT-UC-ORCH-1 (uc= argument surface + cross-skill propagation). The SHARED CONTRACT
-# arg grammar (token uc=, values on|off|metric-only) must be documented on all three
-# spawner surfaces (/impl, /autopilot, /brief); the [UC-ORCH-MODE] resolution marker
-# must appear in /impl + /autopilot; /brief must carry the chain=off ignore WARNING;
-# and the propagation chain must be wired (autopilot forwards uc={UC_ORCH} to /impl,
-# brief forwards uc={resolved_uc} to /autopilot). Every token verified present in the
-# landed files (grep -cF, fixed-string, matching the idiom of CT-AASC-* above).
-uco1_impl_arg=$(grep -cF 'uc=on|off|metric-only' "$UCO_IMPL" || true)
-uco1_autopilot_arg=$(grep -cF 'on` | `off` | `metric-only' "$UCO_AUTOPILOT" || true)
-uco1_brief_arg=$(grep -cF 'uc=on|off|metric-only' "$UCO_BRIEF" || true)
-uco1_impl_marker=$(grep -cF '[UC-ORCH-MODE]' "$UCO_IMPL" || true)
-uco1_autopilot_marker=$(grep -cF '[UC-ORCH-MODE]' "$UCO_AUTOPILOT" || true)
-uco1_brief_warn=$(grep -cF 'uc=on ignored when chain=off' "$UCO_BRIEF" || true)
-uco1_autopilot_fwd=$(grep -cF 'uc={UC_ORCH}' "$UCO_AUTOPILOT" || true)
-uco1_brief_fwd=$(grep -cF '/autopilot {slug} uc={resolved_uc}' "$UCO_BRIEF" || true)
-uco1_result="false"
-if [ "$uco1_impl_arg" -ge 1 ] && [ "$uco1_autopilot_arg" -ge 1 ] && [ "$uco1_brief_arg" -ge 1 ] \
-  && [ "$uco1_impl_marker" -ge 1 ] && [ "$uco1_autopilot_marker" -ge 1 ] \
-  && [ "$uco1_brief_warn" -ge 1 ] && [ "$uco1_autopilot_fwd" -ge 1 ] && [ "$uco1_brief_fwd" -ge 1 ]; then uco1_result="true"; fi
+# CT-MV-1 (uc= retired at every hop). Each of the three parse sites (/impl,
+# /autopilot, /brief) strips a stray uc= token with the same WARNING (so an old
+# invocation neither leaks into the plan path / parent slug / description nor
+# silently pays full cost), no argument-hint still advertises uc=, no forwarding
+# literal survives (the v11.10.1 off-dropping bug lived in that forwarding), no
+# [UC-ORCH-MODE] marker is emitted, and /autopilot neither writes ultracode_mode
+# nor carries a resume re-read; the state-file schema marks the field RETIRED.
+mv1_warn_impl=$(grep -cF "$MV_WARN" "$MV_IMPL" || true)
+mv1_warn_autopilot=$(grep -cF "$MV_WARN" "$MV_AUTOPILOT" || true)
+mv1_warn_brief=$(grep -cF "$MV_WARN" "$MV_BRIEF" || true)
+mv1_hint=$(grep -hE '^argument-hint:' "$MV_IMPL" "$MV_AUTOPILOT" "$MV_BRIEF" | grep -cF 'uc=' || true)
+mv1_fwd=$(cat "$MV_AUTOPILOT" "$MV_BRIEF" "$MV_EXECUTOR" | grep -cE 'uc=\{(UC_ORCH|resolved_uc|uc)\}' || true)
+mv1_marker=$({ grep -rlF '[UC-ORCH-MODE]' "$REPO_DIR/skills" "$REPO_DIR/agents" "$REPO_DIR/hooks" 2>/dev/null || true; } | wc -l | tr -d ' ')
+mv1_nowrite=$(grep -cF 'Do NOT write `ultracode_mode:`' "$MV_AUTOPILOT" || true)
+mv1_ucorch=$(cat "$MV_IMPL" "$MV_AUTOPILOT" "$MV_BRIEF" "$MV_EXECUTOR" | grep -cE 'UC_ORCH|resolved_uc' || true)
+mv1_retired=$(grep -cF '`ultracode_mode` — RETIRED in v12.0.0' "$MV_STATEFILE" || true)
+mv1_result="false"
+if [ "$mv1_warn_impl" -ge 1 ] && [ "$mv1_warn_autopilot" -ge 1 ] && [ "$mv1_warn_brief" -ge 1 ] \
+  && [ "$mv1_hint" -eq 0 ] && [ "$mv1_fwd" -eq 0 ] && [ "$mv1_marker" -eq 0 ] && [ "$mv1_nowrite" -ge 1 ] \
+  && [ "$mv1_ucorch" -eq 0 ] && [ "$mv1_retired" -eq 1 ]; then mv1_result="true"; fi
 assert_true \
-  "CT-UC-ORCH-1 (uc= arg surface + propagation): arg documented impl ($uco1_impl_arg>=1) autopilot ($uco1_autopilot_arg>=1) brief ($uco1_brief_arg>=1); [UC-ORCH-MODE] marker impl ($uco1_impl_marker>=1) autopilot ($uco1_autopilot_marker>=1); brief chain=off warning ($uco1_brief_warn>=1); autopilot->impl forward ($uco1_autopilot_fwd>=1) + brief->autopilot forward ($uco1_brief_fwd>=1)" \
-  "$uco1_result"
+  "CT-MV-1 (uc= retired at every hop): strip+WARNING impl ($mv1_warn_impl>=1) autopilot ($mv1_warn_autopilot>=1) brief ($mv1_warn_brief>=1); argument-hints advertising uc= ($mv1_hint=0); forwarding literals ($mv1_fwd=0); [UC-ORCH-MODE] emitters ($mv1_marker=0); autopilot does not write ultracode_mode ($mv1_nowrite>=1); UC_ORCH/resolved_uc left ($mv1_ucorch=0); state-file marks the field RETIRED ($mv1_retired=1)" \
+  "$mv1_result"
 
-# CT-UC-ORCH-2 (committed PRODUCT-Workflow eval-panel script). The script file must
-# EXIST, declare `export const meta`, spawn the single evaluator agentType
-# (simple-workflow:ac-evaluator, fixed at every tier), reference
-# EVAL_SCHEMA and the gating intent (the uc=on AND exhaustive condition documented in
-# its header). /impl Step 15 must reference the eval-panel.mjs scriptPath and gate the
-# dispatch on UC_ORCH==on AND VERIFICATION_DEPTH==exhaustive, and Workflow must be in
-# /impl allowed-tools. The model / effort ride in opts.model / opts.effort (pinned by CT-EV-MODEL-2).
-uco2_exists=0; if [ -f "$UCO_PANEL" ]; then uco2_exists=1; fi
-uco2_meta=$(grep -cF 'export const meta' "$UCO_PANEL" 2>/dev/null || true)
-uco2_acev=$(grep -cF 'simple-workflow:ac-evaluator' "$UCO_PANEL" 2>/dev/null || true)
-# PR-5 re-point: the opus-twin agentType cell now pins the fixed single-evaluator agentType declaration.
-uco2_hi=$(grep -cF 'const agentType = "simple-workflow:ac-evaluator";' "$UCO_PANEL" 2>/dev/null || true)
-uco2_schema=$(grep -cF 'EVAL_SCHEMA' "$UCO_PANEL" 2>/dev/null || true)
-uco2_gateintent=$(grep -cF 'uc=on AND verification_depth is thorough or exhaustive' "$UCO_PANEL" 2>/dev/null || true)
-uco2_skill_scriptpath=$(grep -cF 'skills/impl/workflows/eval-panel.mjs' "$UCO_IMPL" || true)
-uco2_skill_gate_uc=$(grep -cF 'UC_ORCH == on' "$UCO_IMPL" || true)
-# v8.6.0: the Workflow gate widened to {thorough, exhaustive}; SKILL still names exhaustive in the set.
-uco2_skill_gate_exh=$(grep -cF 'VERIFICATION_DEPTH ∈ {thorough, exhaustive}' "$UCO_IMPL" || true)
-# Workflow in /impl allowed-tools (frontmatter '  - Workflow' bullet).
-uco2_allowtool=$(grep -cE '^[[:space:]]*-[[:space:]]Workflow[[:space:]]*$' "$UCO_IMPL" || true)
-uco2_result="false"
-if [ "$uco2_exists" -eq 1 ] && [ "$uco2_meta" -ge 1 ] && [ "$uco2_acev" -ge 1 ] && [ "$uco2_hi" -ge 1 ] \
-  && [ "$uco2_schema" -ge 1 ] && [ "$uco2_gateintent" -ge 1 ] && [ "$uco2_skill_scriptpath" -ge 1 ] \
-  && [ "$uco2_skill_gate_uc" -ge 1 ] && [ "$uco2_skill_gate_exh" -ge 1 ] && [ "$uco2_allowtool" -ge 1 ]; then uco2_result="true"; fi
+# CT-MV-2 (committed PRODUCT-Workflow eval-panel; re-point of CT-UC-ORCH-2). The
+# script must EXIST, declare `export const meta`, spawn the single evaluator
+# agentType at every tier, reference EVAL_SCHEMA and state its gate without uc=;
+# /impl Step 15 must reference the scriptPath, gate the Workflow on MULTI_VERIFY
+# AND AC_COUNT < 30 AND the tool being offered, and keep Workflow in allowed-tools.
+mv2_exists=0; if [ -f "$MV_PANEL" ]; then mv2_exists=1; fi
+mv2_meta=$(grep -cF 'export const meta' "$MV_PANEL" 2>/dev/null || true)
+mv2_acev=$(grep -cF 'simple-workflow:ac-evaluator' "$MV_PANEL" 2>/dev/null || true)
+mv2_agenttype=$(grep -cF 'const agentType = "simple-workflow:ac-evaluator";' "$MV_PANEL" 2>/dev/null || true)
+mv2_schema=$(grep -cF 'EVAL_SCHEMA' "$MV_PANEL" 2>/dev/null || true)
+mv2_gateintent=$(grep -cF 'Invoked by /impl Step 15 when verification_depth is thorough or exhaustive and the Workflow tool is available' "$MV_PANEL" 2>/dev/null || true)
+mv2_panel_uc=$(grep -cE 'uc=on' "$MV_PANEL" 2>/dev/null || true)
+mv2_skill_scriptpath=$(grep -cF 'skills/impl/workflows/eval-panel.mjs' "$MV_IMPL" || true)
+mv2_skill_gate=$(grep -cF '**`MULTI_VERIFY` AND `AC_COUNT < 30` AND the Workflow tool is offered in this session**' "$MV_IMPL" || true)
+mv2_skill_tiers=$(grep -cF 'VERIFICATION_DEPTH ∈ {thorough, exhaustive}' "$MV_IMPL" || true)
+mv2_allowtool=$(grep -cE '^[[:space:]]*-[[:space:]]Workflow[[:space:]]*$' "$MV_IMPL" || true)
+mv2_result="false"
+if [ "$mv2_exists" -eq 1 ] && [ "$mv2_meta" -ge 1 ] && [ "$mv2_acev" -ge 1 ] && [ "$mv2_agenttype" -ge 1 ] \
+  && [ "$mv2_schema" -ge 1 ] && [ "$mv2_gateintent" -ge 1 ] && [ "$mv2_panel_uc" -eq 0 ] && [ "$mv2_skill_scriptpath" -ge 1 ] \
+  && [ "$mv2_skill_gate" -ge 1 ] && [ "$mv2_skill_tiers" -ge 1 ] && [ "$mv2_allowtool" -ge 1 ]; then mv2_result="true"; fi
 assert_true \
-  "CT-UC-ORCH-2 (committed Workflow eval-panel): exists ($uco2_exists=1) meta ($uco2_meta>=1) ac-evaluator ($uco2_acev>=1) fixed-agentType ($uco2_hi>=1) EVAL_SCHEMA ($uco2_schema>=1) gate-intent ($uco2_gateintent>=1); SKILL scriptPath ($uco2_skill_scriptpath>=1) gate UC_ORCH==on ($uco2_skill_gate_uc>=1) exhaustive ($uco2_skill_gate_exh>=1); Workflow allowed-tool ($uco2_allowtool>=1)" \
-  "$uco2_result"
+  "CT-MV-2 (committed Workflow eval-panel): exists ($mv2_exists=1) meta ($mv2_meta>=1) ac-evaluator ($mv2_acev>=1) fixed-agentType ($mv2_agenttype>=1) EVAL_SCHEMA ($mv2_schema>=1) gate-intent ($mv2_gateintent>=1) no uc=on ($mv2_panel_uc=0); SKILL scriptPath ($mv2_skill_scriptpath>=1) MULTI_VERIFY gate ($mv2_skill_gate>=1) thorough+exhaustive ($mv2_skill_tiers>=1); Workflow allowed-tool ($mv2_allowtool>=1)" \
+  "$mv2_result"
 
-# CT-UC-ORCH-3 (run-scoped continuity: ultracode_mode in autopilot-state.yaml). The
-# state-file schema reference must DOCUMENT the top-level `ultracode_mode:` field;
-# /autopilot must WRITE ultracode_mode at state init, RE-READ it on resume (Phase 1
-# Step 5), and FORWARD uc to each per-ticket /impl. This is kind-2 run-scoped state
-# (NOT a permanent policy flag), pinned via the literal tokens that landed.
-uco3_statefile_doc=$(grep -cF 'ultracode_mode' "$UCO_STATEFILE" || true)
-uco3_autopilot_field=$(grep -cF 'ultracode_mode' "$UCO_AUTOPILOT" || true)
-uco3_autopilot_resume=$(grep -cF 'reason=resume' "$UCO_AUTOPILOT" || true)
-uco3_autopilot_init=$(grep -cF 'State file initialization' "$UCO_AUTOPILOT" || true)
-uco3_autopilot_fwd=$(grep -cF 'uc={UC_ORCH}' "$UCO_AUTOPILOT" || true)
-uco3_result="false"
-if [ "$uco3_statefile_doc" -ge 1 ] && [ "$uco3_autopilot_field" -ge 1 ] && [ "$uco3_autopilot_resume" -ge 1 ] \
-  && [ "$uco3_autopilot_init" -ge 1 ] && [ "$uco3_autopilot_fwd" -ge 1 ]; then uco3_result="true"; fi
+# CT-MV-3 (the former UC-FLOOR folded into the matrix). The M row is thorough in
+# every column, so a default run verifies as a v11 uc=on run did; the floor rule,
+# its marker and its standard-overriding effect are gone (a forced standard is
+# honoured), and the manual-flow prose matches the new M cell.
+mv3_row_new=$(grep -cF '| M | thorough | thorough | thorough |' "$MV_VD" || true)
+mv3_row_old=$(grep -cF '| M | standard | standard | thorough |' "$MV_VD" || true)
+mv3_floor_impl=$(grep -cE 'UC-FLOOR|\[UC-ORCH-FLOOR\]' "$MV_IMPL" || true)
+mv3_honour=$(grep -cF '`standard` is no longer raised' "$MV_IMPL" || true)
+mv3_vd_mrow=$(grep -cF '**M row (v12.0.0+)**' "$MV_VD" || true)
+mv3_manual=$(grep -cF 'The matrix resolves `M x conservative = thorough`' "$MV_VD" || true)
+mv3_result="false"
+if [ "$mv3_row_new" -eq 1 ] && [ "$mv3_row_old" -eq 0 ] && [ "$mv3_floor_impl" -eq 0 ] && [ "$mv3_honour" -ge 1 ] \
+  && [ "$mv3_vd_mrow" -eq 1 ] && [ "$mv3_manual" -eq 1 ]; then mv3_result="true"; fi
 assert_true \
-  "CT-UC-ORCH-3 (run-scoped continuity ultracode_mode): state-file documents field ($uco3_statefile_doc>=1); autopilot field ($uco3_autopilot_field>=1) re-read on resume ($uco3_autopilot_resume>=1) state-init section ($uco3_autopilot_init>=1) forwards uc to /impl ($uco3_autopilot_fwd>=1)" \
-  "$uco3_result"
+  "CT-MV-3 (UC-FLOOR folded into the matrix): M row thorough x3 ($mv3_row_new=1), old M row gone ($mv3_row_old=0), no UC-FLOOR in /impl ($mv3_floor_impl=0), forced standard honoured ($mv3_honour>=1), M-row note ($mv3_vd_mrow=1), manual flow M=thorough ($mv3_manual=1)" \
+  "$mv3_result"
 
-# CT-UC-ORCH-4 (v8.6.0 M-widening Form B + dogfood54 bug fixes). /impl Step 3a must
-# carry the UC-FLOOR (uc=on AND Size != S floors VERIFICATION_DEPTH to thorough) +
-# emit [UC-ORCH-FLOOR]; Step 15 must gate the Workflow on {thorough, exhaustive} AND
-# AC_COUNT < 30 (so S stays Agent and large-AC defers to partition); eval-panel.mjs
-# must defend against a stringified args (JSON.parse) so evaluator_model resolves
-# (the dogfood54 opus->sonnet downgrade fix).
-uco4_floor=$(grep -cF 'UC-FLOOR' "$UCO_IMPL" || true)
-uco4_floor_marker=$(grep -cF '[UC-ORCH-FLOOR]' "$UCO_IMPL" || true)
-uco4_gate_thorough=$(grep -cF 'VERIFICATION_DEPTH ∈ {thorough, exhaustive}' "$UCO_IMPL" || true)
-uco4_gate_accap=$(grep -cF 'AC_COUNT < 30' "$UCO_IMPL" || true)
-uco4_args_parse=$(grep -cF 'JSON.parse(a)' "$UCO_PANEL" 2>/dev/null || true)
-uco4_result="false"
-if [ "$uco4_floor" -ge 1 ] && [ "$uco4_floor_marker" -ge 1 ] && [ "$uco4_gate_thorough" -ge 1 ] \
-  && [ "$uco4_gate_accap" -ge 1 ] && [ "$uco4_args_parse" -ge 1 ]; then uco4_result="true"; fi
+# CT-MV-4 (MULTI_VERIFY + its knob + the Agent fallback). Step 3a reads
+# SW_THOROUGH_MULTI_VERIFIER from the probe line, resolves unknown to on with a
+# WARNING (never silently lowering verification), and defines MULTI_VERIFY; the
+# Agent multi-verifier branch keys on MULTI_VERIFY, so a missing Workflow tool
+# keeps three lenses; the partition guard and the stringified-args defence stay;
+# CLAUDE.md documents the knob; the orchestration reference widened its branch.
+mv4_3a=$(awk '/^3a\. \*\*Verification depth tier\*\*/{print; exit}' "$MV_IMPL" 2>/dev/null || true)
+mv4_def=$(printf '%s\n' "$mv4_3a" | grep -cF 'MULTI_VERIFY = (VERIFICATION_DEPTH == exhaustive) OR (VERIFICATION_DEPTH == thorough AND THOROUGH_MULTI_VERIFIER == on)' || true)
+mv4_unknown=$(printf '%s\n' "$mv4_3a" | grep -cF 'any other value → `on` plus a one-line `[MULTI-VERIFIER] WARNING unknown SW_THOROUGH_MULTI_VERIFIER=<value>; using on`' || true)
+mv4_probe=$(grep -cF 'SW_THOROUGH_MULTI_VERIFIER=%s' "$MV_IMPL" || true)
+mv4_agent=$(grep -cF '   - Else `MULTI_VERIFY` (Step 3a: `exhaustive`, or `thorough` unless `SW_THOROUGH_MULTI_VERIFIER=off`) → **high-assurance multi-verifier**' "$MV_IMPL" || true)
+mv4_fallback=$(grep -cF '`[MULTI-VERIFIER] workflow-unavailable: falling back to the Agent path` to stderr and take the Agent-tool **multi-verifier** branch below' "$MV_IMPL" || true)
+mv4_accap=$(grep -cF 'AC_COUNT < 30' "$MV_IMPL" || true)
+mv4_args_parse=$(grep -cF 'JSON.parse(a)' "$MV_PANEL" 2>/dev/null || true)
+mv4_claude=$(grep -cF -- '- `SW_THOROUGH_MULTI_VERIFIER` — default `on` (v12.0.0).' "$MV_CLAUDE" || true)
+mv4_orch=$(grep -cF '## High-assurance multi-verifier branch (`verification_depth: thorough` / `exhaustive`)' "$MV_ORCH" || true)
+mv4_result="false"
+if [ "$mv4_def" -eq 1 ] && [ "$mv4_unknown" -eq 1 ] && [ "$mv4_probe" -ge 1 ] && [ "$mv4_agent" -eq 1 ] \
+  && [ "$mv4_fallback" -eq 1 ] && [ "$mv4_accap" -ge 1 ] && [ "$mv4_args_parse" -ge 1 ] && [ "$mv4_claude" -eq 1 ] \
+  && [ "$mv4_orch" -eq 1 ]; then mv4_result="true"; fi
 assert_true \
-  "CT-UC-ORCH-4 (M-widening Form B + bug fixes): UC-FLOOR ($uco4_floor>=1) [UC-ORCH-FLOOR] marker ($uco4_floor_marker>=1) gate {thorough,exhaustive} ($uco4_gate_thorough>=1) AC_COUNT<30 partition guard ($uco4_gate_accap>=1) eval-panel args JSON.parse defense ($uco4_args_parse>=1)" \
-  "$uco4_result"
+  "CT-MV-4 (MULTI_VERIFY + knob + Agent fallback): Step 3a definition ($mv4_def=1) unknown->on WARNING ($mv4_unknown=1) env probe ($mv4_probe>=1); Agent branch keys on MULTI_VERIFY ($mv4_agent=1); Workflow-unavailable keeps 3 lenses ($mv4_fallback=1); AC_COUNT<30 guard ($mv4_accap>=1); args JSON.parse defence ($mv4_args_parse>=1); CLAUDE.md knob ($mv4_claude=1); orchestration branch widened ($mv4_orch=1)" \
+  "$mv4_result"
 
-# CT-UC-ORCH-5 (uc default off->on flip + explicit-off byte-identity preserved). The uc=
-# absent-token default is now `on` at all four sites (autopilot Argument Parsing, impl
-# Step 1a-uc, impl Step 3a UC_ORCH resolution, brief uc= bullet) + the state-file doc; the
-# explicit-`off` "byte-identical to v8.5.0" literal MUST survive verbatim (R-c1 drift guard:
-# the flip rewords only the absent/default clause, never the explicit-off byte-identity literal).
-uco5_autopilot_default=$(grep -cF 'is absent, `UC_ORCH = on`' "$UCO_AUTOPILOT" || true)
-uco5_impl_1a_default=$(grep -cF 'Default when the token is absent = `on`' "$UCO_IMPL" || true)
-uco5_impl_3a_flip=$(grep -cF 'on-by-default path floors non-S' "$UCO_IMPL" || true)
-uco5_brief_default=$(grep -cF 'ELSE `on` (the default' "$UCO_BRIEF" || true)
-uco5_statefile_default=$(grep -cF 'default `on` when absent' "$UCO_STATEFILE" || true)
-uco5_off_byteident=$(grep -cF 'byte-identical to v8.5.0' "$UCO_IMPL" || true)
-uco5_result="false"
-if [ "$uco5_autopilot_default" -ge 1 ] && [ "$uco5_impl_1a_default" -ge 1 ] && [ "$uco5_impl_3a_flip" -ge 1 ] \
-  && [ "$uco5_brief_default" -ge 1 ] && [ "$uco5_statefile_default" -ge 1 ] && [ "$uco5_off_byteident" -ge 2 ]; then uco5_result="true"; fi
+# CT-MV-5 (the panel-yield aggregator). The read-only tool and its test exist,
+# the tool is executable and documents that it writes nothing, and CLAUDE.md
+# names it as the place the panel's marginal yield is measured.
+mv5_tool="$REPO_DIR/tools/eval-panel-yield.sh"
+mv5_exists=0; if [ -f "$mv5_tool" ] && [ -x "$mv5_tool" ]; then mv5_exists=1; fi
+mv5_test=0; if [ -f "$REPO_DIR/tests/test-eval-panel-yield.sh" ]; then mv5_test=1; fi
+mv5_readonly=$(grep -cF 'Read-only: it writes nothing and runs no agent.' "$mv5_tool" 2>/dev/null || true)
+mv5_claude=$(grep -cF 'tools/eval-panel-yield.sh' "$MV_CLAUDE" || true)
+mv5_result="false"
+if [ "$mv5_exists" -eq 1 ] && [ "$mv5_test" -eq 1 ] && [ "$mv5_readonly" -eq 1 ] && [ "$mv5_claude" -ge 1 ]; then mv5_result="true"; fi
 assert_true \
-  "CT-UC-ORCH-5 (uc default on flip + off byte-identity preserved): autopilot default-on ($uco5_autopilot_default>=1) impl-1a default-on ($uco5_impl_1a_default>=1) impl-3a flip ($uco5_impl_3a_flip>=1) brief default-on ($uco5_brief_default>=1) state-file default-on ($uco5_statefile_default>=1); explicit-off byte-identical literal preserved ($uco5_off_byteident>=2)" \
-  "$uco5_result"
+  "CT-MV-5 (panel-yield aggregator): tool exists+executable ($mv5_exists=1), test exists ($mv5_test=1), read-only statement ($mv5_readonly=1), CLAUDE.md names it ($mv5_claude>=1)" \
+  "$mv5_result"
 
 
 echo ""
@@ -11234,7 +11251,7 @@ echo ""
 #       forward, the parallel_mode write/re-read, the Wave layering contract,
 #       the ticket-executor agent contract (tools-omitted / no-state-write /
 #       envelope), the Execution-path routing branch, and the env kill switch.
-#       Mirrors Cat UC-ORCH (the uc= peer this surface is uniform with).
+#       Modelled on the former Cat UC-ORCH (the uc= argument, retired in v12.0.0).
 # =============================================================================
 echo "--- Cat PARALLEL: parallel ticket-execution opt-in (T-001) ---"
 
@@ -11266,7 +11283,7 @@ assert_true \
 # CT-PARALLEL-2 (run-scoped continuity: parallel_mode in autopilot-state.yaml). The
 # state-file schema reference DOCUMENTS the top-level parallel_mode: field; /autopilot
 # WRITES it at state init and RE-READS it on resume (Phase 1 Step 5) via parse_yaml_scalar.
-# Mirror of ultracode_mode (kind-2 run-scoped state, NOT a permanent policy flag).
+# Kind-2 run-scoped state, NOT a permanent policy flag (modelled on the retired ultracode_mode).
 par2_statefile_doc=$(grep -cF 'parallel_mode' "$PAR_STATEFILE" || true)
 par2_autopilot_field=$(grep -cF 'parallel_mode' "$PAR_AUTOPILOT" || true)
 par2_autopilot_init=$(grep -cF 'top-level field `parallel_mode: {on|metric-only}`' "$PAR_AUTOPILOT" || true)
@@ -11345,13 +11362,13 @@ assert_true \
 #            through the executor + wave-parallel path);
 #        (10) an unknown parallel=<garbage> resolves to off (L3) and SURFACES it
 #             via reason=invocation-unknown-value-failsafe (the conservative
-#             fail-safe direction, uniform with uc= unknown->off).
+#             fail-safe direction, as the retired uc= unknown->off was).
 # -----------------------------------------------------------------------------
 
 # CT-PARALLEL-7 (parallel default off->on flip, RELOCATE branch). The absent-token
 # default is now `on` at the two spawner sites (autopilot Argument Parsing absent clause,
 # brief parallel= bullet) + the state-file doc; the absent-default path EMITS the
-# `reason=default` resolution line (matching the uc= peer convention).
+# `reason=default` resolution line (the convention the retired uc= argument used).
 par7_autopilot_default=$(grep -cF 'the `parallel=` token is absent, `PARALLEL_MODE = on`' "$PAR_AUTOPILOT" || true)
 par7_autopilot_reason_default=$(grep -cF 'when the token was absent (the on-by-default path — emit `[PARALLEL-MODE] mode=on active=y reason=default`)' "$PAR_AUTOPILOT" || true)
 par7_brief_default=$(grep -cF 'ELSE `on` (the v9.0.0 default' "$PAR_BRIEF" || true)
@@ -11396,7 +11413,7 @@ assert_true \
   "$par9_result"
 
 # CT-PARALLEL-10 (unknown parallel=<garbage> -> off fail-safe, L3 / R4). An unknown value
-# coerces to off (the proven serial path — the SAME conservative direction as uc= unknown->off
+# coerces to off (the proven serial path — the SAME conservative direction as the retired uc= unknown->off
 # and resolve_parallel_mode's own unknown->off) AND surfaces it via the observable
 # reason=invocation-unknown-value-failsafe emit. Documented in autopilot SKILL.md (the resolver)
 # + CLAUDE.md (the R4 posture). This removes the prior deliberate asymmetry (parallel unknown->on
@@ -11494,8 +11511,9 @@ PAR_PRENEXT="$REPO_DIR/hooks/pre-next-scout-auto-compact.sh"
 # and both guards carry the symmetric `[<HOOK>-CHECKPOINT] parallel stand-down` prose + read
 # hook_event_name. P1-13 extension: the array also holds the ticket-evaluator-scoped
 # create-ticket-metrics.sh entry (pinned by CT-CTM-1) and the harness-problem-log.sh entry (pinned
-# by CT-HPL-1), so the length counted here excludes those two entries and the total is pinned at 4.
-psub1_substop_len=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("create-ticket-metrics|harness-problem-log")) | not)] | length' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
+# by CT-HPL-1), and the ac-evaluator-scoped accept-set-verify.sh entry (pinned by CT-AASC-24), so the
+# length counted here excludes those three entries and the total is pinned at 5.
+psub1_substop_len=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("create-ticket-metrics|harness-problem-log|accept-set-verify")) | not)] | length' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
 psub1_substop_total=$(jq -r '(.hooks.SubagentStop | length) // 0' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
 psub1_has_impl=$(jq -r '[.hooks.SubagentStop[]?.hooks[]?.command] | any(test("impl-checkpoint-guard"))' "$PAR_HOOKSJSON" 2>/dev/null || echo false)
 psub1_has_scout=$(jq -r '[.hooks.SubagentStop[]?.hooks[]?.command] | any(test("scout-checkpoint-guard"))' "$PAR_HOOKSJSON" 2>/dev/null || echo false)
@@ -11505,11 +11523,11 @@ psub1_impl_sd=$(grep -cF '[IMPL-CHECKPOINT] parallel stand-down' "$PAR_IMPLGUARD
 psub1_scout_he=$(grep -cF 'hook_event_name' "$PAR_SCOUTGUARD" || true)
 psub1_impl_he=$(grep -cF 'hook_event_name' "$PAR_IMPLGUARD" || true)
 psub1_result="false"
-if [ "$psub1_substop_len" = "2" ] && [ "$psub1_substop_total" = "4" ] && [ "$psub1_has_impl" = "true" ] && [ "$psub1_has_scout" = "true" ] \
+if [ "$psub1_substop_len" = "2" ] && [ "$psub1_substop_total" = "5" ] && [ "$psub1_has_impl" = "true" ] && [ "$psub1_has_scout" = "true" ] \
   && [ "$psub1_no_apc" = "true" ] && [ "$psub1_scout_sd" -ge 1 ] && [ "$psub1_impl_sd" -ge 1 ] \
   && [ "$psub1_scout_he" -ge 1 ] && [ "$psub1_impl_he" -ge 1 ]; then psub1_result="true"; fi
 assert_true \
-  "CT-PARALLEL-SUBSTOP-1 (checkpoint guards -> SubagentStop): hooks.json SubagentStop checkpoint-guard len ($psub1_substop_len=2) total incl. create-ticket-metrics + harness-problem-log ($psub1_substop_total=4) impl ($psub1_has_impl) scout ($psub1_has_scout) autopilot-continue-absent ($psub1_no_apc); scout stand-down ($psub1_scout_sd>=1) impl stand-down ($psub1_impl_sd>=1); scout hook_event ($psub1_scout_he>=1) impl hook_event ($psub1_impl_he>=1)" \
+  "CT-PARALLEL-SUBSTOP-1 (checkpoint guards -> SubagentStop): hooks.json SubagentStop checkpoint-guard len ($psub1_substop_len=2) total incl. create-ticket-metrics + harness-problem-log + accept-set-verify ($psub1_substop_total=5) impl ($psub1_has_impl) scout ($psub1_has_scout) autopilot-continue-absent ($psub1_no_apc); scout stand-down ($psub1_scout_sd>=1) impl stand-down ($psub1_impl_sd>=1); scout hook_event ($psub1_scout_he>=1) impl hook_event ($psub1_impl_he>=1)" \
   "$psub1_result"
 
 # CT-AC-WAVE-1 (T-006): the auto-compact hooks re-key from per-ticket-boundary to per-wave-drained.
@@ -12208,7 +12226,7 @@ evm2_impl_em=$(grep -cF 'EVALUATOR_MODEL' "$IMPL_EVM" || true)
 evm2_3a=$(awk '/^3a\. \*\*Verification depth tier\*\*/{print; exit}' "$IMPL_EVM" 2>/dev/null || true)
 evm2_3a_knob=$(printf '%s\n' "$evm2_3a" | grep -cF 'SW_EVALUATOR_MODEL' || true)
 evm2_3a_failsafe=$(printf '%s\n' "$evm2_3a" | grep -cF '[EVALUATOR-MODEL] WARNING unknown SW_EVALUATOR_MODEL=<value>; using auto' || true)
-evm2_probe=$(grep -cF "printf 'SW_EVALUATOR_MODEL=%s'" "$IMPL_EVM" || true)
+evm2_probe=$(grep -cF "printf 'SW_EVALUATOR_MODEL=%s SW_THOROUGH_MULTI_VERIFIER=%s'" "$IMPL_EVM" || true)
 # The WHOLE Step 15 (its main line through the line before Step 16), so the Workflow-branch
 # args and the multi-verifier sub-bullet are inside the scanned text, not only line one.
 evm2_s15=$(awk '/^15\. \*\*MUST invoke the AC Evaluator agent via the Agent tool\*\*/,/^16\. /' "$IMPL_EVM" 2>/dev/null || true)

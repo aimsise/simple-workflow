@@ -411,7 +411,7 @@ def build(theme, out):
          size=13, bold=True, color=PR_TX, anchor="mm")
 
     # HOOKS lane
-    HY0, HY1 = 204, 1231
+    HY0, HY1 = 204, 1307
     box(HX0, HY0, HX1, HY1, HOOK_FILL, HOOK_BD, width=2, radius=12)
     text(HX0 + 18, HY0 + 24, "Lifecycle hooks  —  always-on", size=14, bold=True, color=HOOK_TX)
     text(HX0 + 18, HY0 + 45, "(hooks.json — fire around every tool call & every turn)", size=10, color=GRAY)
@@ -459,6 +459,8 @@ def build(theme, out):
     hy = hgroup(hy, "SubagentStop")
     hy = hitem(hy, "impl- / scout-checkpoint-guard.sh", "enforce mid-phase on the executor transcript")
     hy = hitem(hy, "create-ticket-metrics.sh", "log each ticket-evaluator verdict")
+    hy = hitem(hy, "harness-problem-log.sh", "log the problems an agent reports")
+    hy = hitem(hy, "accept-set-verify.sh", "the same sweep check on the report handed back")
 
     hy += 12
     d.line([P(HX0 + 18), P(hy), P(HX1 - 18), P(hy)], fill=SEP, width=P(1))

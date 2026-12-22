@@ -75,7 +75,7 @@ after both partition files reach terminal status.
 
 **Multi-verifier × IN_PROGRESS recovery (v8.1.0+)**: when the Step 15
 high-assurance multi-verifier branch is active
-(`verification_depth: exhaustive` and `AC_COUNT < 30`), each of the three
+(`verification_depth` `thorough` or `exhaustive`, and `AC_COUNT < 30`), each of the three
 verifier reports (`eval-round-{n}-v1.md`, `-v2.md`, `-v3.md`) is an
 independent file. The single-shot IN_PROGRESS recovery applies
 independently to each `-v{i}.md` — at most 1 recovery invocation per

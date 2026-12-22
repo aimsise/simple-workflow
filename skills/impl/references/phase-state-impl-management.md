@@ -68,6 +68,7 @@ Touch ONLY fields under `phases.impl.*`; never touch
   `last_ac_status: {PASS|FAIL|FAIL-CRITICAL}`,
   `next_action: start-audit` (PASS) /
   `start-round-{N+1}-generator` (FAIL, rounds remain) /
+  `proceed-to-phase-3` (FAIL on the final round: no `/audit` runs) /
   `stop-critical` (FAIL-CRITICAL).
 - **After /audit (step 18)**:
   `phase_sub: audit-complete`,

@@ -11,8 +11,8 @@ The brief-level / parent-level `autopilot-state.yaml` is distinct from
 each ticket's `phase-state.yaml` (owned by `/scout`, `/impl`, `/ship`).
 Skip writing it if `resume_mode = true` (state already exists).
 
-The file has 7 top-level fields plus two OPTIONAL run-scoped mode fields
-(`ultracode_mode:` and `parallel_mode:`), four OPTIONAL wave-cursor fields
+The file has 7 top-level fields plus one OPTIONAL run-scoped mode field
+(`parallel_mode:`), four OPTIONAL wave-cursor fields
 (`wave_count` / `current_wave` / `wave_status` / `main_checkout_root`,
 written only on the `PARALLEL_MODE != off` path), and an append-only
 metrics list:
@@ -23,7 +23,6 @@ parent_slug: {parent-slug}
 started: {ISO-8601 via `date -u +%Y-%m-%dT%H:%M:%SZ`}
 execution_mode: split
 total_tickets: {N}
-ultracode_mode: on                       # OPTIONAL run-scoped orchestration mode: on | off | metric-only (default on)
 parallel_mode: on                        # OPTIONAL run-scoped parallel exec mode: on | metric-only — default on (absent on a fresh run writes on); WRITTEN ONLY when != off; ABSENT (-> off) on an explicit parallel=off opt-out run
 wave_count: 3                            # OPTIONAL wave cursor (PARALLEL_MODE != off only): total topological waves
 current_wave: 1                          # OPTIONAL wave cursor: 0-based index of the wave just spawned (-1 before the first spawn)
@@ -62,25 +61,14 @@ Field summary (the 7 top-level fields plus `runtime_metrics:`):
 - `total_tickets` — `N` from the split-plan.
 - `ticket_mapping` — `{logical_id: ticket_dir}` lookup table seeded from the split-plan.
 - `tickets` — per-ticket entries (logical_id, ticket_dir, status, steps, invocation_method).
-- `ultracode_mode` — OPTIONAL. Run-scoped orchestration mode; value
-  domain `on` | `off` | `metric-only` (default `on` when absent). Set
-  once at Phase 2 state-file initialization from the `uc=` invocation
-  argument resolved in Argument Parsing, re-read on resume at Phase 1
-  Step 5 to reconstruct the run's orchestration mode, and moved to
-  `briefs/done/` with the rest of the file on completion. It is
-  **run-scoped run-state, NOT a permanent policy flag** — it is gone on
-  the next fresh run (a new run with no `uc=` argument writes `on`, the
-  default; pass `uc=off` to restore the v8.7.0 Agent path), and is
-  **distinct from `autopilot-policy.yaml`** (which carries permanent
-  per-ticket policy). Because it lives in `autopilot-state.yaml`
-  it survives auto-compact and resume (Phase 1 Step 5 re-reads it via the
-  same top-level scalar path as the other fields, e.g.
-  `parse_yaml_scalar <file> ultracode_mode`).
+- `ultracode_mode` — RETIRED in v12.0.0 together with the `uc=` argument.
+  A run started before v12.0.0 may still carry it; `/autopilot` neither
+  writes nor reads it, so a resumed run verifies every ticket at its matrix
+  depth (a run started with `uc=off` resumes with the multi-verifier on).
 - `parallel_mode` — OPTIONAL. Run-scoped parallel execution mode; value
   domain `on` | `off` | `metric-only`. **Default `on` (run-scoped; absent on a
   fresh run writes `on`)** as of v9.0.0 — a bare `/autopilot` run now persists
-  `parallel_mode: on`. A near-
-  complete mirror of `ultracode_mode` with the same lifecycle: set once at
+  `parallel_mode: on`. Set once at
   Phase 2 state-file initialization from the `parallel=` invocation argument
   resolved in Argument Parsing **but written ONLY when `!= off`**, re-read on
   resume at Phase 1 Step 5 (`parse_yaml_scalar <file> parallel_mode`) to
@@ -90,13 +78,10 @@ Field summary (the 7 top-level fields plus `runtime_metrics:`):
   `SW_PARALLEL_TICKETS_MODE=off` kill switch resolving the run to `off`)
   **OMITS the field entirely**, keeping the state file
   byte-identical to a pre-parallel version, and resume reconstructs `off`
-  from the absent field; it never lives in `autopilot-policy.yaml`. The one
-  deliberate difference from `ultracode_mode` (which is written even for
-  `off`) is exactly this omit-on-`off`, required by the `parallel=off`
-  byte-identical-state guarantee. At Phase 2 it selects whether each ticket
+  from the absent field; it never lives in `autopilot-policy.yaml`. The omit-on-`off` is
+  required by the `parallel=off` byte-identical-state guarantee. At Phase 2 it selects whether each ticket
   runs through the current inline serial branch (explicit `off`) or a
-  `ticket-executor` subagent (`on` / absent-default / `metric-only`); it is **orthogonal to
-  `ultracode_mode`** (the two compose). The `SW_PARALLEL_TICKETS_MODE`
+  `ticket-executor` subagent (`on` / absent-default / `metric-only`). The `SW_PARALLEL_TICKETS_MODE`
   environment knob can force it to `off` as a run kill switch.
 - `runtime_metrics:` — append-only metrics list (see schema below).
 
@@ -513,7 +498,7 @@ when a `# kb-suggested` comment sits at the same indentation, otherwise
 value at conservative / moderate / aggressive resolves to different effective
 depth tiers. The derivation matrix (Size x risk_tolerance -> tier), the
 per-tier effects ladder (max-rounds bonus, forced audit third-pass,
-multi-verifier majority), the `rounds=N` precedence interaction, and the
+the three-lens multi-verifier at `thorough` / `exhaustive`), the `rounds=N` precedence interaction, and the
 `off` kill switch live in
 [`skills/impl/references/verification-depth.md`](../../impl/references/verification-depth.md).
 A policy that pins `verification_depth` to a literal tier

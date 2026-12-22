@@ -79,14 +79,15 @@ Summary of the resolved tiers:
 | Tier | GE `max_rounds` bonus | `/audit` third-pass | Step 15 evaluators |
 |---|---|---|---|
 | `standard` | +0 | conditional (existing T-A..T-E) | 1 (single, current behaviour) |
-| `thorough` | +3 | forced (trigger T-F) | 1 |
-| `exhaustive` | +6 | forced (trigger T-F) | 3 (evidence-mode-diverse majority) |
+| `thorough` | +3 | forced (trigger T-F) | 3 (evidence-mode-diverse; 1 with `SW_THOROUGH_MULTI_VERIFIER=off`) |
+| `exhaustive` | +6 | forced (trigger T-F) | 3 (evidence-mode-diverse) |
 
 - `auto` (default): resolve the tier from `Size x risk_tolerance` per the
-  matrix in `verification-depth.md`. For the common S/M conservative/moderate
-  ticket the tier is `standard`, so `auto` is byte-identical to the
-  pre-v8.1.0 behaviour; only L/XL or `aggressive` tickets deepen.
-- `standard` / `thorough` / `exhaustive`: force that tier regardless of Size.
+  matrix in `verification-depth.md`. An S ticket resolves `standard` (the
+  pre-v8.1.0 behaviour); since v12.0.0 an M ticket resolves `thorough` at
+  every `risk_tolerance`, and L/XL resolve `thorough` or `exhaustive`.
+- `standard` / `thorough` / `exhaustive`: force that tier regardless of Size
+  (since v12.0.0 a forced `standard` is no longer raised for M/L/XL tickets).
 - `off`: disable the feature entirely — base `max_total_rounds`, single
   evaluator, no forced third-pass (the exact pre-v8.1.0 contract). Use this as
   the per-brief kill switch when the deeper tiers are not wanted.
@@ -267,7 +268,7 @@ failure-class eval panel; it is independent of `constraints.independent_evidence
 ## `constraints.refute_merge`
 
 **Consumed by**: `/impl` (Step 3a `REFUTE_MERGE` resolution; the Step 15
-`exhaustive` multi-verifier merge).
+multi-verifier merge at `thorough` / `exhaustive`).
 
 **Accepted values**: `auto`, `on`, `off`.
 
@@ -275,7 +276,7 @@ failure-class eval panel; it is independent of `constraints.independent_evidence
 (fail-safe to active).
 
 **Effect**: when `auto` or `on`, the **refute-then-synthesize merge** (v8.4.0+)
-is in force for the `exhaustive` 3-spawn multi-verifier branch. A non-critical
+is in force for the 3-spawn multi-verifier branch (`thorough` / `exhaustive`). A non-critical
 `FAIL` raised by any one valid verifier merges `FAIL` UNLESS every other valid
 verifier refutes it — i.e. that verifier independently rendered `PASS` /
 `PASS-WITH-CAVEATS` on the SAME AC (its own independent-channel evidence did not
@@ -290,7 +291,7 @@ merged only with a `>=2`-verifier majority, a lone non-critical FAIL is demoted 
 `[AC-EVAL-MAJORITY]`. NOTE: the switch flips ONLY the non-critical-FAIL
 disposition; the CRITICAL-not-voted-away rule, the `valid < 2` Quorum →
 FAIL-CRITICAL rule, and the severity ladder are identical in both modes, and the
-merge runs ONLY in the `exhaustive` multi-verifier branch (single / partition
+merge runs ONLY in the multi-verifier branch (single / partition
 modes have no sibling to refute and are unaffected). This is the per-brief kill
 switch for the refute-then-synthesize merge; it is independent of
 `constraints.eval_panel`, `constraints.independent_evidence`,

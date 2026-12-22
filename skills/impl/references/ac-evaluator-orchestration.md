@@ -86,9 +86,10 @@ with `eval-round-{n}.md` as the report path — **unless** the
 high-assurance multi-verifier branch below is active. Negative AC-1: a
 29-AC plan MUST NOT trigger the partition branch.
 
-## High-assurance multi-verifier branch (`verification_depth: exhaustive`)
+## High-assurance multi-verifier branch (`verification_depth: thorough` / `exhaustive`)
 
-When `/impl` Step 3a resolved `VERIFICATION_DEPTH == exhaustive` **and**
+When `/impl` Step 3a resolved `MULTI_VERIFY` (`VERIFICATION_DEPTH` is
+`exhaustive`, or `thorough` unless `SW_THOROUGH_MULTI_VERIFIER=off`) **and**
 `AC_COUNT < 30` (partition takes precedence over multi-verifier — see
 [verification-depth.md](verification-depth.md) "Composition with the
 `AC_COUNT >= 30` partition branch"), Step 15 spawns **three independent
@@ -98,6 +99,16 @@ own verdict with no visibility into the others (the firewall in
 `skills/impl/SKILL.md` line 141 — "Prompt must NOT include Generator's
 return value" — applies unchanged, and no verifier sees a sibling's
 return).
+
+**Dispatch mechanism.** `/impl` Step 15 runs these three lenses through the
+eval-panel Workflow (`skills/impl/workflows/eval-panel.mjs`) and spawns them
+through the Agent tool when the Workflow tool is unavailable; the merge rule
+and the per-verifier `eval-round-{n}-v{i}.md` reports are the same on both
+paths. Under the default matrix every M/L/XL ticket resolves at least
+`thorough`, so every such ticket with fewer than 30 ACs takes this branch. An
+`S` ticket stays `standard` and gets the single invocation described above.
+Before v12.0.0 the `thorough` half of this rule depended on the retired `uc=`
+argument.
 
 ### Lens directives (field `l`)
 
@@ -127,7 +138,8 @@ once from the full `AC_COUNT` and passed to all three.
 target the single agent `simple-workflow:ac-evaluator` with the per-invocation `model` /
 `effort` resolved at Step 3a. `exhaustive` always resolves `EVALUATOR_EFFORT == xhigh`,
 and `EVALUATOR_MODEL == opus` under both `SW_EVALUATOR_MODEL=auto` (the default, opus at
-every tier) and `tiered` (opus for `exhaustive` / `critical`); a forced `opus` / `sonnet`
+every tier) and `tiered` (opus for `exhaustive` / `critical`); a routine `thorough`
+resolves `inherit` (opus under `auto`, sonnet under `tiered`); a forced `opus` / `sonnet`
 applies as set. The Agent tool ranks a per-invocation `model` / `effort` above the
 frontmatter (`model: opus`; the file has no `effort:` key, so an omitted effort is the
 session effort); where it exposes neither (older CLIs) the spawn omits them and the
@@ -262,7 +274,8 @@ scope is graded on that AC as usual.
   is a sequential multi-lens pass by the same evaluator, costing no extra agent
   invocation. The evaluator receives a `--- panel: standard
   lenses=L-CORRECTNESS,<lens2>[,<lens3>] ---` directive (field `m`).
-- **`exhaustive` mode**: the existing 3-spawn fan-out is the EXHAUSTIVE depth —
+- **`exhaustive` mode** (the 3-spawn mode; named for the tier that introduced
+  it, it runs at `thorough` too since v12.0.0): the existing 3-spawn fan-out —
   reused unchanged, with the three spawns now ALSO carrying the failure-class
   lens emphasis (the EC-RUNTIME / EC-DIFFERENTIAL / EC-ORACLE evidence channels
   of field `l` are retained; L-ROBUSTNESS rides V1/V3, L-CONTRACT-CONFORMANCE +
@@ -298,7 +311,7 @@ carried into the Step 15 merge:
   mechanism (only the R4 tautological-assertion static rule is unconditional).
 
 The switch is independent of `verification_depth` (the merge only runs when the
-`exhaustive` 3-spawn fan-out is active — at single / partition width there is
+3-spawn fan-out is active (`thorough` / `exhaustive`) — at single / partition width there is
 nothing to refute), `eval_panel` (which gates the lens set, not the merge),
 `independent_evidence`, and `oracle_verification`.
 
@@ -345,7 +358,10 @@ Step 15 (the per-AC deterministic trigger) and enforced post-hoc by
 The switch is independent of `verification_depth`, `oracle_verification`,
 `eval_panel`, and `independent_evidence`. The post-hoc gate
 `hooks/accept-set-verify.sh` ships `on` by default from v8.5.0 (enforce — emit a
-PostToolUse `decision:block` on a non-conformant persisted sweep; set
+`decision:block` on a non-conformant persisted sweep, on the PostToolUse of a
+Write or Edit of the report and, from v12.0.0, when the `ac-evaluator` stops,
+over the report it hands back, so a report that was not written with those
+tools is checked as well; set
 `SW_ACCEPT_SET_CONFORMANCE_MODE=metric-only` to observe-only, `off` to disable —
 CLAUDE.md); the EXECUTED sweep itself runs whenever this policy switch is not
 `off`.
@@ -399,7 +415,7 @@ caught by V1's public-boundary requirement. The oracle check remains MANDATORY
 for every computational AC in single-verifier (`standard`) mode too — M1 does
 NOT gate evidence independence on the `exhaustive` tier; the `evidence_floor`
 mandates the AC's natural independent channel even at `standard`, and the
-full multi-channel fan-out only at `exhaustive`. The ticket-wide
+full multi-channel fan-out at `thorough` and `exhaustive`. The ticket-wide
 kill switch is `constraints.oracle_verification: off` (absent / unknown →
 `auto`, active); the orchestrator resolves it at `/impl` Step 3a and inlines it
 into every `ac-evaluator` spawn prompt as the field `Oracle verification:
@@ -429,8 +445,8 @@ into every `ac-evaluator` spawn prompt as the field `Oracle verification:
   partition's ACs. (Unlike `k`/`l`, field `m` is NOT mutually exclusive with
   them.)
 - **Field `l`** (lens directive, only when the high-assurance
-  multi-verifier branch is active — `verification_depth: exhaustive` and
-  `AC_COUNT < 30`): prepend the `--- lens: {i}/3 {name} ---` directive for
+  multi-verifier branch is active — `MULTI_VERIFY` (`thorough` /
+  `exhaustive`) and `AC_COUNT < 30`): prepend the `--- lens: {i}/3 {name} ---` directive for
   verifier `i` (the three verbatim directives are listed under
   `## High-assurance multi-verifier branch` above) so the agent applies
   the assigned EC-RUNTIME / EC-DIFFERENTIAL-or-EC-PROPERTY / EC-ORACLE evidence-mode lens.
