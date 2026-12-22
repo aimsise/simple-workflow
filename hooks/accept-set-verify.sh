@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# accept-set-verify.sh — PostToolUse(Write|Edit) hook.
+# accept-set-verify.sh — PostToolUse(Write|Edit) hook, and SubagentStop hook
+# for the ac-evaluator (the same gate over the report the evaluator hands back).
 #
 # Deterministic post-hoc conformance gate over the PERSISTED `## Accept-set
 # sweep` section of an `eval-round-{n}.md` report — the Advertised-Accept-Set
@@ -56,7 +57,7 @@
 # nor a mis-leveled header can let a whole report silently skip the gate.
 #
 # Kill switch SW_ACCEPT_SET_CONFORMANCE_MODE:
-#   on (DEFAULT, v8.5.0 promotion) -> enforce: emit a PostToolUse `decision: block` with the reason.
+#   on (DEFAULT, v8.5.0 promotion) -> enforce: emit a `decision: block` with the reason.
 #   metric-only                    -> observe: log `[ACCEPT-SET-VERIFY] metric-only: would block ...`, ALLOW.
 #   off                            -> explicit opt-out: silent skip.
 #   unknown                        -> collapses to metric-only (the default is `on`, so the var is set
@@ -82,15 +83,90 @@ command -v jq >/dev/null 2>&1 || exit 0
 
 INPUT=$(cat 2>/dev/null || echo '{}')
 
-# Gate 1: path match — only AASC eval-round reports. The single glob
-# `*eval-round-*.md` covers eval-round-{n}.md, the -part-{i} / -v{i} partition
-# and multi-verifier variants, and the docs/eval-round/{topic}-eval-round-{n}.md
-# fallback (case globs are not path-aware, so the leading `*` spans directories).
-TOOL_FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // ""' 2>/dev/null || echo "")
-case "$TOOL_FILE_PATH" in
-  *eval-round-*.md) ;;
-  *) exit 0 ;;
-esac
+# Entry A, SubagentStop of the ac-evaluator (v12.0.0). The PostToolUse entry
+# below fires only when the report is written with the Write or Edit tool. An
+# evaluator that runs under an isolation worktree cannot use those tools on the
+# ticket directory: it returns the report under `## Report body (not saved)`
+# for its caller to save, or writes it through the shell, and the PostToolUse
+# entry never sees it. This entry keys on what the evaluator hands back when
+# it stops, whatever tool wrote the report: the returned body when the reply
+# carries one, else the file named on the reply's `**Output**:` line. It reuses
+# every gate and predicate below. `stop_hook_active` releases it, so a block is
+# raised at most once per stop and cannot loop.
+HOOK_EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // ""' 2>/dev/null || echo "")
+REPORT_NAME=""
+if [ "$HOOK_EVENT" = "SubagentStop" ]; then
+  AGENT_TYPE=$(echo "$INPUT" | jq -r '.agent_type // ""' 2>/dev/null || echo "")
+  [ "${AGENT_TYPE#simple-workflow:}" = "ac-evaluator" ] || exit 0
+  STOP_ACTIVE=$(echo "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null || echo "false")
+  [ "$STOP_ACTIVE" = "true" ] && exit 0
+
+  LAST_MSG=$(echo "$INPUT" | jq -r '.last_assistant_message | if type == "string" then . else "" end' 2>/dev/null | tr -d '\000' || true)
+  # A CLI that sends no `last_assistant_message` on SubagentStop: read the
+  # reply from the tail of the subagent's own transcript (an internal CLI
+  # format, so anything unreadable is "no reply").
+  if [ -z "$LAST_MSG" ]; then
+    AGENT_TRANSCRIPT=$(echo "$INPUT" | jq -r '.agent_transcript_path | if type == "string" then . else "" end' 2>/dev/null || echo "")
+    case "$AGENT_TRANSCRIPT" in
+      /*)
+        if [ -f "$AGENT_TRANSCRIPT" ] && [ -r "$AGENT_TRANSCRIPT" ]; then
+          LAST_MSG=$(tail -n 200 "$AGENT_TRANSCRIPT" 2>/dev/null | jq -R -r -s '
+            [split("\n")[] | (fromjson? // empty)
+             | select(type == "object" and .type == "assistant")
+             | (.message.content | if type == "array" then .[] else empty end)
+             | select(type == "object")
+             | if .type == "text" and (.text | type) == "string" then .text
+               elif .type == "tool_use" and (.input | type) == "object" and (.input.message | type) == "string" then .input.message
+               else empty end]
+            | last // ""' 2>/dev/null | tr -d '\000' || true)
+        fi
+        ;;
+    esac
+  fi
+  [ -n "$LAST_MSG" ] || exit 0
+
+  # The report path: the first `**Output**:` line of the reply.
+  OUT_PATH=$(printf '%s\n' "$LAST_MSG" | grep -m1 -E '^[[:space:]]*\*\*Output\*\*[[:space:]]*:' 2>/dev/null \
+    | sed -E 's/^[[:space:]]*\*\*Output\*\*[[:space:]]*:[[:space:]]*//; s/[[:space:]]+#.*$//; s/^`//; s/`[[:space:]]*$//; s/[[:space:]]+$//' || true)
+  case "$OUT_PATH" in
+    *eval-round-*.md) ;;
+    *) exit 0 ;;
+  esac
+  REPORT_NAME=$(basename "$OUT_PATH")
+
+  if printf '%s\n' "$LAST_MSG" | grep -qiE '^#{1,6}[[:space:]]+Report body \(not saved\)[[:space:]]*$' 2>/dev/null; then
+    # The body the caller will save: everything after the last such heading.
+    BODY_TMP=$(mktemp 2>/dev/null) || exit 0
+    trap 'rm -f "$BODY_TMP"' EXIT
+    printf '%s\n' "$LAST_MSG" | awk '
+      tolower($0) ~ /^#{1,6}[[:space:]]+report body \(not saved\)[[:space:]]*$/ { buf=""; f=1; next }
+      f { buf = buf $0 "\n" }
+      END { printf "%s", buf }
+    ' > "$BODY_TMP" 2>/dev/null || exit 0
+    TOOL_FILE_PATH="$BODY_TMP"
+  else
+    case "$OUT_PATH" in
+      /*) TOOL_FILE_PATH="$OUT_PATH" ;;
+      *)
+        HOOK_CWD=$(echo "$INPUT" | jq -r '.cwd // ""' 2>/dev/null || echo "")
+        [ -n "$HOOK_CWD" ] || exit 0
+        TOOL_FILE_PATH="$HOOK_CWD/$OUT_PATH"
+        ;;
+    esac
+  fi
+else
+  # Entry B, PostToolUse(Write|Edit).
+  # Gate 1: path match — only AASC eval-round reports. The single glob
+  # `*eval-round-*.md` covers eval-round-{n}.md, the -part-{i} / -v{i} partition
+  # and multi-verifier variants, and the docs/eval-round/{topic}-eval-round-{n}.md
+  # fallback (case globs are not path-aware, so the leading `*` spans directories).
+  TOOL_FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // ""' 2>/dev/null || echo "")
+  case "$TOOL_FILE_PATH" in
+    *eval-round-*.md) ;;
+    *) exit 0 ;;
+  esac
+  REPORT_NAME=$(basename "$TOOL_FILE_PATH")
+fi
 
 # Gate 2: read the just-written file from disk (NOT the tool payload — the
 # terminal rewrite may arrive as a Write of the full body or as Edits, and the
@@ -242,7 +318,7 @@ EOF
 # Nothing flagged at all -> silent pass.
 [ -n "$BLOCKING$ADVISORY" ] || exit 0
 
-BASENAME=$(basename "$TOOL_FILE_PATH")
+BASENAME="$REPORT_NAME"
 
 # Advisory notes (P3 thin-corpus) are emitted in BOTH modes and NEVER block —
 # corpus depth is subject-dependent, so this is observability, not a gate.
@@ -268,8 +344,8 @@ EOF
   exit 0
 fi
 
-# MODE=on: enforce. Surface a consolidated reason to the model via a PostToolUse
-# decision:block (the report write already completed; this prompts a re-run /
+# MODE=on: enforce. Surface a consolidated reason to the model via a
+# decision:block (PostToolUse and SubagentStop take the same JSON) (the report write already completed; this prompts a re-run /
 # re-write of the sweep). The exit code stays 0 — the block is the JSON decision
 # field, never a non-zero exit (fail-OPEN invariant preserved).
 while IFS= read -r V; do

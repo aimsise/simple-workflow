@@ -216,6 +216,80 @@ LAST_EXIT_CODE="$jqrc"; LAST_STDOUT=""; LAST_STDERR=""
 if [ "$jqrc" -eq 0 ]; then pass_local "jq-absent -> fail-OPEN exit 0"; else fail_local "jq-absent -> fail-OPEN exit 0"; fi
 rm -rf "$RBIN"
 
+# ---- SubagentStop entry (v12.0.0): the report the evaluator hands back -----
+# The PostToolUse entry sees only Write/Edit. An evaluator under an isolation
+# worktree returns its report as text or writes it through the shell, so the
+# same gate also runs when the ac-evaluator stops.
+BAD_BODY="## Status: PASS
+
+## Accept-set sweep
+boundary=A triggered=y ran=n astral=n corpus-size=0 divergences=0 authoritative=n caveat=none"
+GOOD_BODY="## Status: PASS
+
+## Accept-set sweep
+boundary=A triggered=y ran=y astral=y corpus-size=750 divergences=0 authoritative=n caveat=none"
+
+run_stop() { # run_stop <agent_type> <message> [stop_hook_active] [cwd]
+  local json
+  json=$(jq -n --arg at "$1" --arg m "$2" --argjson sa "${3:-false}" --arg cwd "${4:-$FIXDIR}" \
+    '{hook_event_name:"SubagentStop", agent_type:$at, last_assistant_message:$m, stop_hook_active:$sa, cwd:$cwd}')
+  run_hook "$HOOK" "$json"
+}
+unsaved_msg() { printf '## Result\n**Status**: PASS\n**Output**: %s\n\n## Report body (not saved)\n%s\n' "$1" "$2"; }
+saved_msg()   { printf '## Result\n**Status**: PASS\n**Output**: %s\n' "$1"; }
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "simple-workflow:ac-evaluator" "$(unsaved_msg /nonexistent/t/eval-round-1.md "$BAD_BODY")"
+expect_block "SubagentStop: unsaved body with a stood-down sweep -> block"
+if grep -qF 'eval-round-1.md' <<<"$LAST_STDOUT"; then pass_local "SubagentStop: the block names the report from the Output line"; else fail_local "SubagentStop: the block names the report from the Output line"; fi
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(unsaved_msg /nonexistent/t/eval-round-1-v2.md "$BAD_BODY")"
+expect_block "SubagentStop: bare agent name, multi-verifier report name -> block"
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(unsaved_msg /nonexistent/t/eval-round-1.md "$GOOD_BODY")"
+expect_silent "SubagentStop: unsaved conformant body -> silent"
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(unsaved_msg /nonexistent/t/eval-round-1.md "$BAD_BODY")" true
+expect_silent "SubagentStop: stop_hook_active releases the gate (no loop)"
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "simple-workflow:implementer" "$(unsaved_msg /nonexistent/t/eval-round-1.md "$BAD_BODY")"
+expect_silent "SubagentStop: another agent type -> silent"
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=metric-only run_stop "ac-evaluator" "$(unsaved_msg /nonexistent/t/eval-round-1.md "$BAD_BODY")"
+expect_metric "SubagentStop: metric-only logs and does not block"
+expect_noblock "SubagentStop: metric-only emits no decision"
+
+SW_ACCEPT_SET_CONFORMANCE_MODE=off run_stop "ac-evaluator" "$(unsaved_msg /nonexistent/t/eval-round-1.md "$BAD_BODY")"
+expect_silent "SubagentStop: off -> silent"
+
+# A report the evaluator saved itself (through the shell): read from disk.
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(saved_msg "$FIXDIR/eval-round-F1.md")"
+expect_block "SubagentStop: saved report, absolute Output path -> block (F1 stood down)"
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(saved_msg 'eval-round-F1.md')" false "$FIXDIR"
+expect_block "SubagentStop: saved report, Output path relative to cwd -> block"
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(saved_msg "\`$FIXDIR/eval-round-F1.md\`  # non-empty by contract")"
+expect_block "SubagentStop: Output path in backticks with a trailing comment -> block"
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(saved_msg /nonexistent/t/eval-round-9.md)"
+expect_silent "SubagentStop: Output names a file that does not exist -> silent"
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "$(saved_msg ERROR-WRITE-FAILED)"
+expect_silent "SubagentStop: Output is not an eval-round report -> silent"
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_stop "ac-evaluator" "no result block at all"
+expect_silent "SubagentStop: reply without an Output line -> silent"
+
+# A CLI that sends no last_assistant_message: the reply is read from the tail
+# of the subagent's transcript (text block, or a tool call's message argument).
+TR="$FIXDIR/agent-transcript.jsonl"
+jq -c -n --arg m "$(unsaved_msg /nonexistent/t/eval-round-1.md "$BAD_BODY")" \
+  '{type:"assistant", message:{content:[{type:"tool_use", name:"Handback", input:{message:$m}}]}}' > "$TR"
+run_hook "$HOOK" "$(jq -n --arg tp "$TR" --arg cwd "$FIXDIR" '{hook_event_name:"SubagentStop", agent_type:"ac-evaluator", agent_transcript_path:$tp, cwd:$cwd}')"
+expect_block "SubagentStop: no last_assistant_message -> reply read from the transcript tail -> block"
+run_hook "$HOOK" "$(jq -n --arg cwd "$FIXDIR" '{hook_event_name:"SubagentStop", agent_type:"ac-evaluator", agent_transcript_path:"/nonexistent/x.jsonl", cwd:$cwd}')"
+expect_silent "SubagentStop: no message and no readable transcript -> silent"
+
+# The PostToolUse entry is unchanged by the new one: a payload without
+# hook_event_name still takes the file path.
+SW_ACCEPT_SET_CONFORMANCE_MODE=on run_fix eval-round-F1.md
+expect_block "PostToolUse entry still blocks F1 (regression)"
+
 # ---- cleanup + summary ----------------------------------------------------
 rm -rf "$FIXDIR"
 print_summary

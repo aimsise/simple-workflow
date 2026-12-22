@@ -11095,6 +11095,20 @@ aasc23_result="false"
 if [ "$aasc23" -ge 1 ]; then aasc23_result="true"; fi
 assert_true "CT-AASC-23 (hook P6 round-trip-mislabel gate): ($aasc23>=1)" "$aasc23_result"
 
+# CT-AASC-24 (the gate also runs when the evaluator stops; v12.0.0). The PostToolUse entries see only a
+# Write or Edit of the report. An evaluator under an isolation worktree hands its report back as text or
+# writes it through the shell, so hooks.json also registers the hook on SubagentStop, scoped by matcher to
+# the ac-evaluator (bare and namespaced), and the hook releases on stop_hook_active so a block cannot loop.
+# Behaviour is covered by tests/test-accept-set-verify.sh.
+aasc24_entry=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("accept-set-verify"))) | .matcher] | join("|")' "$REPO_DIR/hooks/hooks.json" 2>/dev/null || echo "")
+aasc24_post=$(jq -r '[.hooks.PostToolUse[]? | select([.hooks[]?.command] | any(test("accept-set-verify"))) | .matcher] | sort | join(",")' "$REPO_DIR/hooks/hooks.json" 2>/dev/null || echo "")
+aasc24_release=$(grep -cF 'stop_hook_active' "$REPO_DIR/hooks/accept-set-verify.sh" || true)
+aasc24_body=$(grep -cF 'Report body \(not saved\)' "$REPO_DIR/hooks/accept-set-verify.sh" || true)
+aasc24_result="false"
+if [ "$aasc24_entry" = '^(simple-workflow:)?ac-evaluator$' ] && [ "$aasc24_post" = "Edit,Write" ] \
+  && [ "$aasc24_release" -ge 1 ] && [ "$aasc24_body" -ge 1 ]; then aasc24_result="true"; fi
+assert_true "CT-AASC-24 (accept-set gate on the evaluator's stop): SubagentStop matcher ($aasc24_entry) PostToolUse matchers ($aasc24_post=Edit,Write) stop_hook_active release ($aasc24_release>=1) returned-body branch ($aasc24_body>=1)" "$aasc24_result"
+
 # =============================================================================
 # Cat MULTI-VERIFIER: the three-lens multi-verifier and the retired uc= argument
 # (v12.0.0; this category re-points the v8.6.0 Cat UC-ORCH). The uc= argument,
@@ -11497,8 +11511,9 @@ PAR_PRENEXT="$REPO_DIR/hooks/pre-next-scout-auto-compact.sh"
 # and both guards carry the symmetric `[<HOOK>-CHECKPOINT] parallel stand-down` prose + read
 # hook_event_name. P1-13 extension: the array also holds the ticket-evaluator-scoped
 # create-ticket-metrics.sh entry (pinned by CT-CTM-1) and the harness-problem-log.sh entry (pinned
-# by CT-HPL-1), so the length counted here excludes those two entries and the total is pinned at 4.
-psub1_substop_len=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("create-ticket-metrics|harness-problem-log")) | not)] | length' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
+# by CT-HPL-1), and the ac-evaluator-scoped accept-set-verify.sh entry (pinned by CT-AASC-24), so the
+# length counted here excludes those three entries and the total is pinned at 5.
+psub1_substop_len=$(jq -r '[.hooks.SubagentStop[]? | select([.hooks[]?.command] | any(test("create-ticket-metrics|harness-problem-log|accept-set-verify")) | not)] | length' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
 psub1_substop_total=$(jq -r '(.hooks.SubagentStop | length) // 0' "$PAR_HOOKSJSON" 2>/dev/null || echo 0)
 psub1_has_impl=$(jq -r '[.hooks.SubagentStop[]?.hooks[]?.command] | any(test("impl-checkpoint-guard"))' "$PAR_HOOKSJSON" 2>/dev/null || echo false)
 psub1_has_scout=$(jq -r '[.hooks.SubagentStop[]?.hooks[]?.command] | any(test("scout-checkpoint-guard"))' "$PAR_HOOKSJSON" 2>/dev/null || echo false)
@@ -11508,11 +11523,11 @@ psub1_impl_sd=$(grep -cF '[IMPL-CHECKPOINT] parallel stand-down' "$PAR_IMPLGUARD
 psub1_scout_he=$(grep -cF 'hook_event_name' "$PAR_SCOUTGUARD" || true)
 psub1_impl_he=$(grep -cF 'hook_event_name' "$PAR_IMPLGUARD" || true)
 psub1_result="false"
-if [ "$psub1_substop_len" = "2" ] && [ "$psub1_substop_total" = "4" ] && [ "$psub1_has_impl" = "true" ] && [ "$psub1_has_scout" = "true" ] \
+if [ "$psub1_substop_len" = "2" ] && [ "$psub1_substop_total" = "5" ] && [ "$psub1_has_impl" = "true" ] && [ "$psub1_has_scout" = "true" ] \
   && [ "$psub1_no_apc" = "true" ] && [ "$psub1_scout_sd" -ge 1 ] && [ "$psub1_impl_sd" -ge 1 ] \
   && [ "$psub1_scout_he" -ge 1 ] && [ "$psub1_impl_he" -ge 1 ]; then psub1_result="true"; fi
 assert_true \
-  "CT-PARALLEL-SUBSTOP-1 (checkpoint guards -> SubagentStop): hooks.json SubagentStop checkpoint-guard len ($psub1_substop_len=2) total incl. create-ticket-metrics + harness-problem-log ($psub1_substop_total=4) impl ($psub1_has_impl) scout ($psub1_has_scout) autopilot-continue-absent ($psub1_no_apc); scout stand-down ($psub1_scout_sd>=1) impl stand-down ($psub1_impl_sd>=1); scout hook_event ($psub1_scout_he>=1) impl hook_event ($psub1_impl_he>=1)" \
+  "CT-PARALLEL-SUBSTOP-1 (checkpoint guards -> SubagentStop): hooks.json SubagentStop checkpoint-guard len ($psub1_substop_len=2) total incl. create-ticket-metrics + harness-problem-log + accept-set-verify ($psub1_substop_total=5) impl ($psub1_has_impl) scout ($psub1_has_scout) autopilot-continue-absent ($psub1_no_apc); scout stand-down ($psub1_scout_sd>=1) impl stand-down ($psub1_impl_sd>=1); scout hook_event ($psub1_scout_he>=1) impl hook_event ($psub1_impl_he>=1)" \
   "$psub1_result"
 
 # CT-AC-WAVE-1 (T-006): the auto-compact hooks re-key from per-ticket-boundary to per-wave-drained.

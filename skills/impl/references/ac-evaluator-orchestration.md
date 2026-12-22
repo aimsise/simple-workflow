@@ -358,7 +358,10 @@ Step 15 (the per-AC deterministic trigger) and enforced post-hoc by
 The switch is independent of `verification_depth`, `oracle_verification`,
 `eval_panel`, and `independent_evidence`. The post-hoc gate
 `hooks/accept-set-verify.sh` ships `on` by default from v8.5.0 (enforce — emit a
-PostToolUse `decision:block` on a non-conformant persisted sweep; set
+`decision:block` on a non-conformant persisted sweep, on the PostToolUse of a
+Write or Edit of the report and, from v12.0.0, when the `ac-evaluator` stops,
+over the report it hands back, so a report that was not written with those
+tools is checked as well; set
 `SW_ACCEPT_SET_CONFORMANCE_MODE=metric-only` to observe-only, `off` to disable —
 CLAUDE.md); the EXECUTED sweep itself runs whenever this policy switch is not
 `off`.
