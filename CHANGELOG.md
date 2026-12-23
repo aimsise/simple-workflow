@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [12.0.2] — 2026-12-24
+
+**TL;DR.** `hooks/pre-skill-contract-guard.sh` is now executable, so it runs. It had been shipped without the execute bit since v9.0.1, so the guard that keeps a review agent from starting a pipeline skill never ran. Found and fixed by @Tamizhan-Movies-TM (#141).
+
+### Added
+
+- `tests/test-hooks-executable.sh`: every script registered in `hooks/hooks.json` must exist and be executable. The per-hook suites run the scripts through `bash <path>`, so they could not see a missing execute bit (#141).
+
+### Fixed
+
+- `hooks/pre-skill-contract-guard.sh` had mode 100644 in every release from v9.0.1 to v12.0.1. Claude Code runs it by path, so each call ended with exit 126, a non-blocking error, and `SW_REVIEW_FIREWALL_MODE=on` did not block a review agent (`ac-evaluator`, `doc-verifier`, `code-reviewer`) that called `/impl`, `/audit`, `/ship`, `/autopilot` or `/refactor`. The git half of the same knob, in `hooks/pre-bash-contract-guard.sh`, was not affected (#141).
+- With the default `metric-only` nothing is blocked, as before; inside an autopilot run such a call now logs `[REVIEW-FIREWALL] metric-only: would deny ...` to stderr. With `SW_REVIEW_FIREWALL_MODE=on` the call is now denied; set `off` to skip the check.
+
+### Verification
+
+- `tests/run-all.sh` passes on macOS: 0 failed (the level-1 integration suite skipped: `RUN_LEVEL1_TESTS` unset).
+- `tests/test-hooks-executable.sh` 21 / 21 (new), also on bash 3.2; it fails when the execute bit is removed.
+- The guard was run by path, as `hooks.json` runs it, with a review-agent payload in an autopilot context: exit 126 before the fix; after it, a block with `on`, the log line with `metric-only`, nothing with `off`, and nothing for a call from the orchestrator.
+- `tests/test-skill-contracts.sh` 940 / 940; `tests/test-path-consistency.sh` 145 / 145.
+- Not verified: no live session has exercised the guard since the fix.
+
 ## [12.0.1] — 2026-12-23
 
 **TL;DR.** `/create-ticket` writes a ticket only as its last PASS graded it. A ticket whose text changes after its PASS is graded again by a new evaluator before anything is written.
