@@ -16,6 +16,8 @@ SKILL.md	^If `=1`: print `ERROR: decomposer capability disabled
 # SKILL.md Phase 4: per-spawn effort and the hook-written verdict log
 SKILL.md	^\*\*Effort\*\*:
 SKILL.md	^\*\*Verdict log\*\*:
+# SKILL.md Phase 4: the pointer to the dropped after-a-PASS section
+SKILL.md	^\*\*Graded text is the written text\*\*:
 
 # Spawn prompts: the plugin state-file freshness signal and the workflow chain
 references/agent-spawn-prompts.md	^1\. \*\*`phase-state\.yaml` provenance

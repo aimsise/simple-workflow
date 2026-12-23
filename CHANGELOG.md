@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [12.0.1] — 2026-12-23
+
+**TL;DR.** `/create-ticket` writes a ticket only as its last PASS graded it. A ticket whose text changes after its PASS is graded again by a new evaluator before anything is written.
+
+### Fixed
+
+- `/create-ticket` Phase 4: a change to a ticket after its PASS voids that PASS, whoever makes it, and a new `ticket-evaluator` grades the changed ticket before the write path; a diff check by the orchestrator does not count. In a live run a passed ticket of a split had its Implementation Notes corrected and was written without a second grading. The write path's own mechanical changes (its placeholders, the `Brief Slug` / `Brief Part` rows, the removed `Change rationale:` comments) are not such a change.
+- The added grading counts as a round, so a ticket that is changed after passing on its last allowed round and then fails stops a non-interactive run with nothing written, as any exhausted retry does.
+- This is a rule in the skill text with a contract test, not a hook. The generated standalone skill does not carry it: its delivery steps and round limit differ, and the section is dropped from that build.
+
+### Verification
+
+- `tests/run-all.sh` passes on macOS: 0 failed (the level-1 integration suite skipped: `RUN_LEVEL1_TESTS` unset).
+- `tests/test-skill-contracts.sh` 940 / 940 (new: CT-REGRADE-1, which pins the rule in `SKILL.md` and in `references/agent-spawn-prompts.md`, the allowed mechanical changes, the new evaluator and the round count).
+- `tests/test-standalone-skill-build.sh` 221 / 221; the generated skill is identical to the one built from v12.0.0 apart from its version line.
+- `tests/test-path-consistency.sh` 145 / 145.
+- Not verified: no live run has exercised the rule.
+
 ## [12.0.0] — 2026-12-22
 
 **TL;DR.** The `uc=` argument is retired. What it switched on is now the default shape of verification: the M row of the verification-depth matrix is `thorough` in every column, and the `thorough` and `exhaustive` tiers run the three-lens multi-verifier, through the Workflow tool when it is offered and through ordinary subagents otherwise. A default run verifies exactly as a v11 run with the default `uc=on` did. To lower the cost, set `verification_depth: standard` in the brief's policy, or set `SW_THOROUGH_MULTI_VERIFIER=off` to keep `thorough` with a single evaluator. A new read-only tool, `tools/eval-panel-yield.sh`, counts the FAILs the panel catches beyond a single lens, so the panel can be narrowed on evidence rather than impression. This release also fixes `parallel=off` being dropped between `/brief` and `/autopilot`, and settles what `/impl` does when the AC evaluation fails on the final round.

@@ -8001,6 +8001,22 @@ fi
 assert_true \
   "CT-FRESH-EVAL-1 (retry resumes the planner, every evaluator is a new agent): step c ($fresh_eval_c=1), step b ($fresh_eval_b=1), SKILL.md ($fresh_eval_skill=1), /impl Step 15 ($fresh_eval_impl=1)" \
   "$fresh_eval_result"
+# A PASS covers the graded text only: a ticket changed after its PASS is
+# graded again by a new evaluator before the write path.
+regrade_skill=$(grep -F '**Graded text is the written text**' "$PR3_CTSKILL" | grep -F 'voids that PASS' | grep -cF 'a new ticket-evaluator MUST grade the changed ticket before CWP' || true)
+regrade_asp_head=$(grep -cxF '### After a PASS: the written text is the graded text' "$PR3_ASP" || true)
+regrade_asp_void=$(grep -F 'voids that PASS' "$PR3_ASP" | grep -cF 'whoever makes the change' || true)
+regrade_asp_allow=$(grep -F 'the only changes allowed are mechanical ones' "$PR3_ASP" | grep -F 'placeholders that only the write path can resolve (`{NNN}`' | grep -F '`Brief Slug` / `Brief Part` rows of W-9' | grep -cF 'removing the `Change rationale:` comments' || true)
+regrade_asp_new=$(grep -F 'Spawn a new ticket-evaluator on the changed ticket before Common Write Path' "$PR3_ASP" | grep -cF 'is not a grading and does not restore the PASS' || true)
+regrade_asp_round=$(grep -F 'This grading is a round like any other' "$PR3_ASP" | grep -cF 'a FAIL enters the retry-with-feedback loop' || true)
+if [ "$regrade_skill" = 1 ] && [ "$regrade_asp_head" = 1 ] && [ "$regrade_asp_void" = 1 ] && [ "$regrade_asp_allow" = 1 ] && [ "$regrade_asp_new" = 1 ] && [ "$regrade_asp_round" = 1 ]; then
+  regrade_result="true"
+else
+  regrade_result="false"
+fi
+assert_true \
+  "CT-REGRADE-1 (a ticket changed after its PASS is graded again by a new evaluator): SKILL.md ($regrade_skill=1), reference heading ($regrade_asp_head=1), void rule ($regrade_asp_void=1), allowed mechanical changes ($regrade_asp_allow=1), new evaluator ($regrade_asp_new=1), round count ($regrade_asp_round=1)" \
+  "$regrade_result"
 rr_ctskill=$(grep -cF 'spawn prompt carries its resolved absolute path' "$PR3_CTSKILL" || true)
 rr_mdf=$(grep -cF '{rubric_path}' "$PR3_MDF" || true)
 rr_refactor=$(awk '/^### Phase 1: Planning/,/^### Phase 2/' "$PR3_REFACTOR" | grep -cF '${CLAUDE_PLUGIN_ROOT}/skills/create-ticket/references/ac-quality-criteria.md' || true)
