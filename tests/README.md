@@ -26,6 +26,7 @@ All hooks in `hooks/` have corresponding test files in `tests/`:
 | session-stop-log.sh | test-session-stop-log.sh | Log creation and content |
 | pre-level1-guard.sh | (none) | Dev-repository-only guard registered in the tracked `.claude/settings.json` (not in `hooks/hooks.json`); exercised manually |
 | pre-compact-save.sh | test-pre-compact-save.sh, test-precompact-end-to-end.sh | State file creation, content verification, end-to-end compact round-trip |
+| hooks.json (registration) | test-hooks-executable.sh | Every registered hook script exists and is executable |
 | hooks/lib/*.sh | test-hooks-lib.sh, test-state-parsers.sh, test-detect-policy-gate-stop.sh, test-inject-keys.sh | Shared helpers: state parsers, policy-gate-stop detector, keystroke injection |
 
 The committed Workflow script (`skills/impl/workflows/eval-panel.mjs`) is covered by `node tests/test-eval-panel-merge.mjs` (the merge pure-function plus the product-script contract: top-level `return`, parses as a Workflow body).
