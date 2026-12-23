@@ -146,6 +146,16 @@ For every `ticket-evaluator` spawn (both the initial evaluation and any retry re
    - **PASS** → proceed to Common Write Path.
    - **FAIL** → enter the retry-with-feedback loop below.
 
+### After a PASS: the written text is the graded text
+
+A PASS covers the exact text the evaluator graded, and Common Write Path writes that text. Between a ticket's PASS and Step W-4 the only changes allowed are mechanical ones that Common Write Path makes itself: filling the placeholders that only the write path can resolve (`{NNN}`, and the ticket directory path where a draft holds a placeholder for it), adding the `Brief Slug` / `Brief Part` rows of W-9, and removing the `Change rationale:` comments a retry round added, which are notes to the evaluator and not ticket content.
+
+Any other change to a ticket's text after its PASS voids that PASS, whoever makes the change and however small it is. The usual case is a split: a sibling ticket is revised in its retry round, and a ticket that already passed quotes the wording that changed. When this happens:
+
+- Spawn a new ticket-evaluator on the changed ticket before Common Write Path, exactly as in step c below: a new agent, given the same spawn prompt contents as any other round. Comparing the changed text with the graded text, by the orchestrator or by any other agent, is not a grading and does not restore the PASS.
+- This grading is a round like any other. It counts toward the limit of step d and toward the retry count of the escalation below, and a FAIL enters the retry-with-feedback loop, or the escalation once the limit is reached.
+- In a split nothing is written until the current text of every sub-ticket holds a PASS; the atomic stop above is unchanged.
+
 ### Retry-with-feedback loop (FAIL path)
 
 a. Save the evaluator's Feedback transcript.

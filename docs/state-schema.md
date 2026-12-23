@@ -222,6 +222,10 @@ handle:
   session continues the count. The hook cannot see where one run ends, so a
   reader that needs per-run rounds splits the session's rows itself (for
   example after each PASS).
+- **A grading after a PASS.** A ticket that is changed after its PASS is
+  graded again by a new evaluator, so one ticket can have a row after its
+  PASS row. A reader that splits the rows after each PASS counts that
+  grading as the start of another run.
 - **N>1 splits.** The sub-tickets of a split are graded independently in the
   same session, so their rows interleave and `seq` counts the gradings of all
   of them. No ticket id exists before a PASS, so a row alone cannot be

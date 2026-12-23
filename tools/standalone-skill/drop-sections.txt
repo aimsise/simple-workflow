@@ -14,6 +14,11 @@ references/mode-dispatch-flows.md	### Step F-0: Capability guard (environment va
 references/mode-dispatch-flows.md	### Step B-0: Capability guard (environment variable)
 references/mode-dispatch-flows.md	### Step D-0: Capability guard (environment variable)
 
+# Spawn prompts: the rule that a ticket changed after its PASS is graded again
+# is written against the plugin's write path (W-4, W-9) and its round limit;
+# this skill delivers through its own Delivery section and `rounds=`
+references/agent-spawn-prompts.md	### After a PASS: the written text is the graded text
+
 # Write-path templates: the phase-state.yaml template belongs to W-6
 references/write-path-templates.md	## Step W-6 — `phase-state.yaml` pending template (per ticket)
 
